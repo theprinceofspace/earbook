@@ -4,10 +4,8 @@ import os
 import logging
 from datetime import datetime
 from typing import Optional, List
-from sqlalchemy import create_engine, Column, Integer, String, DateTime, Text, Boolean
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker, Session
-from sqlalchemy.pool import StaticPool
+from sqlalchemy import event, create_engine, Column, Integer, String, DateTime, Text, Boolean
+from sqlalchemy.orm import sessionmaker, Session, declarative_base
 
 from config import get_config
 
@@ -78,12 +76,20 @@ def create_database_engine():
     database_url = get_database_url()
     logger.info(f"Connecting to database: {database_url}")
     
+    # One connection per thread (the default pool), with WAL so the background scanner,
+    # cover finder and web requests can read and write at the same time.
     engine = create_engine(
         database_url,
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-        echo=False  # Set to True for SQL debugging
+        connect_args={"check_same_thread": False, "timeout": 30},
+        echo=False
     )
+
+    @event.listens_for(engine, "connect")
+    def _sqlite_pragmas(conn, _):
+        cur = conn.cursor()
+        cur.execute("PRAGMA journal_mode=WAL")
+        cur.execute("PRAGMA synchronous=NORMAL")
+        cur.close()
     
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     

@@ -252,15 +252,25 @@ class FileWatcher:
                     logger.error(f"Error in change callback: {e}")
     
     def trigger_full_scan(self):
-        """Trigger a full media scan."""
-        
-        logger.info("Triggering full media scan")
-        
+        """Rescan the library. Calls that arrive while a scan is running are folded into
+        one more scan afterwards, so copying a book with many files doesn't queue many scans."""
+        if not hasattr(self, "_scan_lock"):
+            self._scan_lock = threading.Lock()
+            self._scan_again = False
+        if not self._scan_lock.acquire(blocking=False):
+            self._scan_again = True
+            return
         try:
-            self.media_scanner.update_database()
-            logger.info("Full media scan completed")
-        except Exception as e:
-            logger.error(f"Error during full media scan: {e}")
+            while True:
+                self._scan_again = False
+                try:
+                    self.media_scanner.update_database()
+                except Exception as e:
+                    logger.error(f"Error during library scan: {e}")
+                if not self._scan_again:
+                    break
+        finally:
+            self._scan_lock.release()
     
     def is_watching(self) -> bool:
         """Check if watcher is currently running."""

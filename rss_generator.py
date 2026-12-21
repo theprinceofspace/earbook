@@ -15,7 +15,6 @@ from media_type import mime_type, proper_filename
 from covers import feed_cover_version
 from accounts import get_setting
 from database import get_db, close_db, AudiobookRepository
-from metadata_extractor import get_metadata_extractor
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +23,6 @@ class RSSGenerator:
     
     def __init__(self):
         self.config = get_config()
-        self.metadata_extractor = get_metadata_extractor()
     
     def generate_feed(self, base_url: str, feed_key: str = "") -> str:
         """Generate complete RSS feed XML. base_url is the public address, e.g. https://books.example.com"""

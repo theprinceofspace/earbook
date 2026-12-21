@@ -1,6 +1,7 @@
 """Media scanner for discovering and processing audiobook and ebook files."""
 
 import os
+import threading
 import logging
 import re
 import asyncio
@@ -40,7 +41,7 @@ class MediaScanner:
                 file_info = self._get_audiobook_file_info(file_path)
                 if file_info:
                     discovered_files.append(file_info)
-                    logger.debug(f"Discovered audiobook: {file_info['title']} by {file_info['author']}")
+                    
             except Exception as e:
                 logger.error(f"Error processing audiobook file {file_path}: {e}")
                 continue
@@ -69,27 +70,13 @@ class MediaScanner:
         discovered_files = []
         ebook_path = Path(self.config.ebook_path)
         
-        # Log directory contents for debugging
-        try:
-            all_files = list(ebook_path.rglob("*"))
-            logger.info(f"Found {len(all_files)} total files/directories in ebook path")
-            
-            epub_files = list(ebook_path.rglob("*.epub"))
-            logger.info(f"Found {len(epub_files)} .epub files in ebook path")
-            
-            if epub_files:
-                for epub_file in epub_files[:5]:  # Log first 5 for debugging
-                    logger.info(f"Found .epub file: {epub_file}")
-        except Exception as e:
-            logger.error(f"Error listing ebook directory contents: {e}")
-        
         # Recursively scan directory
         for file_path in self._scan_directory_recursive(ebook_path, self.EBOOK_EXTENSIONS):
             try:
                 file_info = self._get_ebook_file_info(file_path)
                 if file_info:
                     discovered_files.append(file_info)
-                    logger.info(f"Discovered ebook: {file_info['title']} by {file_info['author']}")
+                    
             except Exception as e:
                 logger.error(f"Error processing ebook file {file_path}: {e}")
                 continue
@@ -115,10 +102,19 @@ class MediaScanner:
         
         return discovered_files
     
+    def _unchanged(self, file_path: Path, stat) -> bool:
+        known = getattr(self, "_known", {}).get(str(file_path))
+        if not known:
+            return False
+        size, updated_at = known
+        return size == stat.st_size and updated_at is not None and updated_at >= datetime.fromtimestamp(stat.st_mtime)
+
     def _get_audiobook_file_info(self, file_path: Path) -> Optional[Dict]:
         """Extract basic file information for audiobook."""
         try:
             stat = file_path.stat()
+            if self._unchanged(file_path, stat):
+                return {'file_path': str(file_path), 'unchanged': True}
             
             # Extract title, author, and year from filename
             title, author, year = self._parse_filename(file_path.stem)
@@ -185,6 +181,8 @@ class MediaScanner:
         """Extract basic file information for ebook."""
         try:
             stat = file_path.stat()
+            if self._unchanged(file_path, stat):
+                return {'file_path': str(file_path), 'unchanged': True}
             
             # Extract title, author, and year from filename
             title, author, year = self._parse_filename(file_path.stem)
@@ -339,16 +337,27 @@ class MediaScanner:
         return sanitized
     
     def update_database(self) -> None:
-        """Update database with discovered files."""
-        logger.info("Updating database with discovered files")
+        """Update database with discovered files. Only one scan runs at a time."""
+        with _scan_lock:
+            self._update_database()
+
+    def _update_database(self) -> None:
+        logger.info("Scanning library")
         
         db = get_db()
         try:
             # Update audiobooks
             audiobook_repo = AudiobookRepository(db)
+            ebook_repo = EbookRepository(db)
+            # Files already in the database and unchanged since are skipped (no tag reading),
+            # so a rescan of a big library only looks at what's new or changed.
+            self._known = {b.file_path: (b.file_size, b.updated_at) for b in audiobook_repo.get_all()}
+            self._known.update({e.file_path: (e.file_size, e.updated_at) for e in ebook_repo.get_all()})
             discovered_audiobooks = self.scan_audiobooks()
             
             for file_info in discovered_audiobooks:
+                if file_info.get('unchanged'):
+                    continue
                 existing = audiobook_repo.get_by_path(file_info['file_path'])
                 
                 if existing:
@@ -401,10 +410,11 @@ class MediaScanner:
                     logger.debug(f"Added new audiobook: {file_info['title']}")
             
             # Update ebooks
-            ebook_repo = EbookRepository(db)
             discovered_ebooks = self.scan_ebooks()
             
             for file_info in discovered_ebooks:
+                if file_info.get('unchanged'):
+                    continue
                 existing = ebook_repo.get_by_path(file_info['file_path'])
                 
                 if existing:
@@ -447,11 +457,6 @@ class MediaScanner:
             
             logger.info("Database update completed")
             
-            # Automatic description enhancement disabled - can be triggered manually from dashboard
-            # try:
-            #     asyncio.create_task(self._enhance_audiobook_descriptions_async())
-            # except Exception as e:
-            #     logger.warning(f"Could not start description enhancement: {e}")
             
         except Exception as e:
             logger.error(f"Error updating database: {e}")
@@ -503,49 +508,9 @@ class MediaScanner:
     def is_supported_ebook_file(self, file_path: str) -> bool:
         """Check if file is a supported ebook format."""
         return Path(file_path).suffix.lower() in self.EBOOK_EXTENSIONS
-    
-    async def _enhance_audiobook_descriptions_async(self):
-        """Enhance audiobook descriptions asynchronously."""
-        try:
-            from description_enhancer import get_description_enhancer
-            
-            enhancer = get_description_enhancer()
-            logger.info("Starting background description enhancement for audiobooks")
-            
-            # Run enhancement in background
-            stats = await enhancer.enhance_audiobook_descriptions()
-            
-            if stats['enhanced'] > 0:
-                logger.info(f"Enhanced descriptions for {stats['enhanced']} audiobooks")
-            else:
-                logger.debug("No audiobook descriptions were enhanced")
-                
-        except ImportError:
-            logger.debug("Description enhancer not available")
-        except Exception as e:
-            logger.error(f"Error during background description enhancement: {e}")
-    
-    async def enhance_descriptions_for_new_files(self, new_audiobook_paths: List[str]):
-        """Enhance descriptions for specific new audiobook files."""
-        try:
-            from description_enhancer import get_description_enhancer
-            
-            if not new_audiobook_paths:
-                return
-            
-            enhancer = get_description_enhancer()
-            logger.info(f"Enhancing descriptions for {len(new_audiobook_paths)} new audiobooks")
-            
-            stats = await enhancer.enhance_audiobook_descriptions(new_audiobook_paths)
-            
-            if stats['enhanced'] > 0:
-                logger.info(f"Enhanced descriptions for {stats['enhanced']} new audiobooks")
-                
-        except ImportError:
-            logger.debug("Description enhancer not available")
-        except Exception as e:
-            logger.error(f"Error enhancing descriptions for new files: {e}")
 
+
+_scan_lock = threading.Lock()
 
 # Global scanner instance
 _scanner: Optional[MediaScanner] = None

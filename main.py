@@ -28,7 +28,7 @@ from rss_generator import get_rss_generator
 logger = logging.getLogger(__name__)
 config = get_config()
 templates = Jinja2Templates(directory="templates")
-VERSION = "2.0.0-dev"
+VERSION = "1.0.0"
 
 
 @asynccontextmanager
