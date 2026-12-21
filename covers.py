@@ -1,10 +1,13 @@
-"""Book covers.
+"""Book covers and descriptions.
 
 Each book's cover is looked for once, in this order, then saved in data/covers:
   1. art embedded in the audio file or EPUB
   2. an image in the book's own folder (cover.jpg, folder.jpg, ...)
-  3. Open Library, by title and author (can be switched off in Settings)
-Books with no cover anywhere get a generated title tile instead.
+  3. Open Library, then Google Books, by title and author
+Books with no cover anywhere get a generated title cover instead.
+
+Books with no description get one from Google Books or Open Library.
+Online lookups can be switched off in Settings.
 """
 
 import hashlib
@@ -23,7 +26,7 @@ from typing import Optional
 from xml.etree import ElementTree
 
 import httpx
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 import accounts
 from config import get_config
@@ -254,36 +257,183 @@ def find_online(kind: str, book, client: httpx.Client) -> Optional[bool]:
     return False
 
 
+
+def _google(client: httpx.Client, title: str, author: str) -> list:
+    global _last_request
+    q = f'intitle:"{title}"' + (f' inauthor:"{author}"' if author else "")
+    wait = 1.0 - (time.time() - _last_request)
+    if wait > 0:
+        time.sleep(wait)
+    _last_request = time.time()
+    r = client.get("https://www.googleapis.com/books/v1/volumes",
+                   params={"q": q, "maxResults": 5, "printType": "books"})
+    if r.status_code in (429,) or r.status_code >= 500:
+        raise httpx.HTTPError(f"Google Books {r.status_code}")
+    return [i.get("volumeInfo", {}) for i in r.json().get("items", [])] if r.status_code == 200 else []
+
+
+def _title_matches(found: str, wanted: str) -> bool:
+    norm = lambda t: re.sub(r"[^a-z0-9 ]", "", (t or "").lower()).strip()
+    f, w = norm(found), norm(wanted)
+    return bool(f and w) and (f.startswith(w) or w.startswith(f))
+
+
+def _query_terms(book):
+    title = clean_title(book.title or os.path.splitext(os.path.basename(book.file_path))[0])
+    author = clean_author(book.author or "")
+    if author.lower() in ("unknown", "unknown author"):
+        author = ""
+    return title, author
+
+
+def find_cover_google(kind: str, book, client: httpx.Client) -> Optional[bool]:
+    title, author = _query_terms(book)
+    if not title:
+        return False
+    try:
+        for info in _google(client, title, author):
+            if not _title_matches(info.get("title", ""), title):
+                continue
+            links = info.get("imageLinks") or {}
+            url = links.get("extraLarge") or links.get("large") or links.get("medium") or links.get("thumbnail")
+            if not url:
+                continue
+            url = url.replace("http://", "https://").replace("&edge=curl", "").replace("zoom=1", "zoom=2")
+            img = client.get(url)
+            if img.status_code == 200 and save_image(kind, book.id, img.content, "googlebooks"):
+                return True
+    except (httpx.HTTPError, ValueError) as e:
+        logger.debug("Google Books cover lookup failed for %s: %s", title, e)
+        return None
+    return False
+
+
+def _strip_html(text: str) -> str:
+    text = re.sub(r"<\s*(br|/p)\s*/?>", "\n", text or "", flags=re.I)
+    text = re.sub(r"<[^>]+>", "", text)
+    return re.sub(r"\n{3,}", "\n\n", html.unescape(text)).strip()
+
+
+def find_description(book, client: httpx.Client) -> Optional[str]:
+    """A description from Google Books, then Open Library. "" if none, None if offline."""
+    global _last_request
+    title, author = _query_terms(book)
+    if not title:
+        return ""
+    try:
+        for info in _google(client, title, author):
+            if _title_matches(info.get("title", ""), title) and len(info.get("description") or "") > 80:
+                return _strip_html(info["description"])
+        params = {"title": title, "limit": 3, "fields": "key,title"}
+        if author:
+            params["author"] = author
+        wait = 1.0 - (time.time() - _last_request)
+        if wait > 0:
+            time.sleep(wait)
+        _last_request = time.time()
+        r = client.get("https://openlibrary.org/search.json", params=params)
+        for doc in (r.json().get("docs", []) if r.status_code == 200 else []):
+            if not _title_matches(doc.get("title", ""), title) or not doc.get("key"):
+                continue
+            w = client.get(f"https://openlibrary.org{doc['key']}.json")
+            if w.status_code != 200:
+                continue
+            d = w.json().get("description")
+            d = d.get("value") if isinstance(d, dict) else d
+            if d and len(d) > 80:
+                d = re.split(r"\n-{3,}|\n\*\*\*|\(\[source\]", d)[0]  # drop Open Library footers
+                return _strip_html(d)
+        return ""
+    except (httpx.HTTPError, ValueError) as e:
+        logger.debug("Description lookup failed for %s: %s", title, e)
+        return None
+
+
+def save_description(kind: str, book_id: int, text: str) -> None:
+    from database import get_db, close_db, Audiobook, Ebook
+    db = get_db()
+    try:
+        model = Audiobook if kind == "audiobook" else Ebook
+        row = db.get(model, book_id)
+        if row and not (row.description or "").strip():
+            row.description = text
+            db.commit()
+    finally:
+        close_db(db)
+
 # ---------------------------------------------------------------- generated tile
 
 PALETTE = ["#8a3b2a", "#2f5a4c", "#8a6418", "#4a3d78", "#2c4f75", "#6b2f4f", "#3d5c2a", "#5a4a3a", "#2a5f66", "#7a3d1e"]
 
 
-def generated_svg(title: str, author: str) -> str:
-    title = clean_title(title or "Untitled") or "Untitled"
-    author = author or ""
-    color = PALETTE[int(hashlib.md5(title.encode()).hexdigest(), 16) % len(PALETTE)]
-    words, lines, line = title.split(), [], ""
-    for w in words:
-        if len(line) + len(w) + 1 > 11 and line:
+FONT_DIRS = ("/usr/share/fonts/truetype/dejavu",)
+
+
+def _font(name: str, size: int):
+    for d in FONT_DIRS:
+        try:
+            return ImageFont.truetype(os.path.join(d, name), size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size)
+
+
+def _wrap(draw, text, font, width):
+    lines, line = [], ""
+    for w in text.split():
+        test = f"{line} {w}".strip()
+        if draw.textlength(test, font=font) <= width or not line:
+            line = test
+        else:
             lines.append(line)
             line = w
-        else:
-            line = f"{line} {w}".strip()
     if line:
         lines.append(line)
-    lines = lines[:5]
-    size = 64 if len(lines) <= 2 else (52 if len(lines) <= 3 else 44)
-    y0 = 270 - (len(lines) - 1) * size * 0.55
-    text = "".join(
-        f'<text x="48" y="{y0 + i * size * 1.15:.0f}" font-size="{size}" font-weight="600">{html.escape(l)}</text>'
-        for i, l in enumerate(lines))
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">'
-            f'<rect width="600" height="600" fill="{color}"/>'
-            f'<rect x="0" y="0" width="14" height="600" fill="#000" opacity=".18"/>'
-            f'<g font-family="Georgia, \'Times New Roman\', serif" fill="#fff">{text}</g>'
-            f'<text x="48" y="535" font-family="system-ui, sans-serif" font-size="30" fill="#fff" opacity=".8">'
-            f'{html.escape(author[:32])}</text></svg>')
+    return lines
+
+
+def generated_jpeg(kind: str, book) -> str:
+    """A title cover as a JPEG (podcast apps need JPEG or PNG). Cached until the title changes."""
+    title = clean_title(book.title or "Untitled") or "Untitled"
+    author = book.author or ""
+    sig = hashlib.md5(f"{title}|{author}".encode()).hexdigest()[:10]
+    path = os.path.join(_dir(), f"{kind}-{book.id}.gen-{sig}.jpg")
+    if os.path.exists(path):
+        return path
+    for old in os.listdir(_dir()):
+        if old.startswith(f"{kind}-{book.id}.gen-"):
+            try:
+                os.remove(os.path.join(_dir(), old))
+            except OSError:
+                pass
+    S = 1400
+    color = PALETTE[int(hashlib.md5(title.encode()).hexdigest(), 16) % len(PALETTE)]
+    img = Image.new("RGB", (S, S), color)
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, 34, S), fill=tuple(int(c * 0.78) for c in img.getpixel((60, 60))))
+    for size in (150, 128, 110, 94, 80):
+        f = _font("DejaVuSerif-Bold.ttf", size)
+        lines = _wrap(d, title, f, S - 230)
+        if len(lines) <= 5:
+            break
+    lines = lines[:6]
+    lh = int(size * 1.18)
+    y = int(S * 0.45 - len(lines) * lh / 2)
+    for line in lines:
+        d.text((112, y), line, font=f, fill="#ffffff")
+        y += lh
+    af = _font("DejaVuSans.ttf", 62)
+    a = author if d.textlength(author, font=af) < S - 230 else author[:30] + "…"
+    d.text((112, S - 170), a, font=af, fill=(255, 255, 255, 210))
+    img = img.resize((800, 800), Image.LANCZOS)
+    img.save(path, "JPEG", quality=88)
+    return path
+
+
+def feed_cover_version(kind: str, book_id: int) -> str:
+    """Changes when a real cover arrives, so podcast apps fetch the new one."""
+    real = cached_cover(kind, book_id)
+    return str(int(os.path.getmtime(real))) if real else "g"
 
 
 # ---------------------------------------------------------------- background worker
@@ -316,13 +466,17 @@ class CoverWorker:
     def queue_missing(self, retry_online: bool = False) -> int:
         from database import get_database
         db = get_database()
+        online = accounts.covers_online()
         n = 0
         for kind, books in (("audiobook", db.get_all_audiobooks()), ("ebook", db.get_all_ebooks())):
             for b in books:
-                if cached_cover(kind, b.id):
-                    continue
                 m = _marker(kind, b.id)
-                if retry_online or not m.get("local_tried") or (accounts.covers_online() and not m.get("online_tried")):
+                need_cover = not cached_cover(kind, b.id) and (
+                    not m.get("local_tried") or (online and (retry_online or not m.get("online_tried"))))
+                need_desc = online and not (b.description or "").strip() and (retry_online or not m.get("desc_tried"))
+                if need_cover or need_desc:
+                    if retry_online and online:
+                        _set_marker(kind, b.id, online_tried=False, desc_tried=False)
                     self.enqueue(kind, b.id)
                     n += 1
         return n
@@ -338,13 +492,22 @@ class CoverWorker:
             try:
                 db = get_database()
                 book = db.get_audiobook_by_id(book_id) if kind == "audiobook" else db.get_ebook_by_id(book_id)
-                if not book or cached_cover(kind, book_id):
+                if not book:
                     continue
-                if find_local(kind, book):
-                    continue
-                if accounts.covers_online():
-                    if find_online(kind, book, client) is not None:
+                online = accounts.covers_online()
+                if not cached_cover(kind, book_id) and not find_local(kind, book) and online:
+                    found = find_online(kind, book, client)
+                    if not found:
+                        g = find_cover_google(kind, book, client)
+                        found = None if (found is None and g is None) else bool(g)
+                    if found is not None:
                         _set_marker(kind, book_id, online_tried=True)
+                if online and not (book.description or "").strip() and not _marker(kind, book_id).get("desc_tried"):
+                    text = find_description(book, client)
+                    if text:
+                        save_description(kind, book_id, text)
+                    if text is not None:
+                        _set_marker(kind, book_id, desc_tried=True)
             except Exception as e:
                 logger.warning("Cover lookup failed for %s %s: %s", kind, book_id, e)
             finally:

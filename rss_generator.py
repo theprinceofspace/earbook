@@ -12,7 +12,7 @@ import html
 
 from config import get_config
 from media_type import mime_type, proper_filename
-from covers import cached_cover
+from covers import feed_cover_version
 from accounts import get_setting
 from database import get_db, close_db, AudiobookRepository
 from metadata_extractor import get_metadata_extractor
@@ -204,11 +204,12 @@ class RSSGenerator:
             itunes_duration = SubElement(item, 'itunes:duration')
             itunes_duration.text = self._format_duration(audiobook.duration)
         
-        # Cover art (only real covers; podcast apps want JPEG or PNG)
-        if cached_cover("audiobook", audiobook.id):
-            itunes_image = SubElement(item, 'itunes:image')
-            key = f"?key={self.feed_key}" if self.feed_key else ""
-            itunes_image.set('href', f"{self.base_url}/cover/audiobook/{audiobook.id}.jpg{key}")
+        # Cover art: the real cover, or the generated title cover. The version changes when
+        # a real cover turns up, so podcast apps fetch it instead of keeping the old one.
+        itunes_image = SubElement(item, 'itunes:image')
+        key = f"&key={self.feed_key}" if self.feed_key else ""
+        ver = feed_cover_version("audiobook", audiobook.id)
+        itunes_image.set('href', f"{self.base_url}/cover/audiobook/{audiobook.id}.jpg?v={ver}{key}")
 
         # Explicit content
         itunes_explicit = SubElement(item, 'itunes:explicit')

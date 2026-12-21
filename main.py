@@ -299,8 +299,8 @@ async def cover(kind: str, book_id: int):
             return FileResponse(covers.cached_cover(kind, book_id), media_type="image/jpeg")
     if accounts.covers_online() and not covers._marker(kind, book_id).get("online_tried"):
         covers.worker.enqueue(kind, book_id)
-    return Response(covers.generated_svg(book.title, book.author), media_type="image/svg+xml",
-                    headers={"Cache-Control": "no-cache"})
+    path = await asyncio.get_running_loop().run_in_executor(None, covers.generated_jpeg, kind, book)
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
 
 
 # ---------------------------------------------------------------- library
@@ -546,12 +546,13 @@ async def remove_user(user_id: int, user=Depends(admin_user)):
 @app.get("/api/covers/status")
 async def covers_status(user=Depends(admin_user)):
     db = get_database()
-    total = found = 0
+    total = found = described = 0
     for kind, books in (("audiobook", db.get_all_audiobooks()), ("ebook", db.get_all_ebooks())):
         for b in books:
             total += 1
             found += bool(covers.cached_cover(kind, b.id))
-    return {"total": total, "with_cover": found, "searching": covers.worker.pending()}
+            described += bool((b.description or "").strip())
+    return {"total": total, "with_cover": found, "with_description": described, "searching": covers.worker.pending()}
 
 
 @app.post("/api/covers/find-missing")

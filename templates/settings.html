@@ -58,12 +58,12 @@
     </section>
 
     <section id="covers" class="card">
-      <h2>Covers</h2>
-      <p class="muted">Earbook uses art inside each file first, then an image in the book's folder. Books with neither get a generated cover.</p>
-      <label class="switch" style="margin-bottom:.8rem"><input type="checkbox" id="covers_online"> Look up missing covers on Open Library</label>
-      <p class="small muted">This sends book titles and authors to <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>, a free book catalog. Nothing else leaves your server.</p>
+      <h2>Covers and descriptions</h2>
+      <p class="muted">Earbook uses the art and description inside each file first, then an image in the book's folder. Books with no cover anywhere get a generated title cover.</p>
+      <label class="switch" style="margin-bottom:.8rem"><input type="checkbox" id="covers_online"> Look up missing covers and descriptions online</label>
+      <p class="small muted">This sends book titles and authors to <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a> and Google Books. Nothing else leaves your server.</p>
       <p id="cover-status" class="small"></p>
-      <button class="btn" id="find-covers">Find missing covers</button>
+      <button class="btn" id="find-covers">Find missing covers and descriptions</button>
     </section>
 
     <section id="email" class="card">
@@ -144,13 +144,13 @@ if (IS_ADMIN) {
   };
   async function coverStatus() {
     const s = await api("GET", "/api/covers/status");
-    $("cover-status").textContent = `${s.with_cover.toLocaleString()} of ${s.total.toLocaleString()} books have a cover` +
+    $("cover-status").textContent = `Of ${s.total.toLocaleString()} books, ${s.with_cover.toLocaleString()} have a cover and ${s.with_description.toLocaleString()} have a description` +
       (s.searching ? ` · searching for ${s.searching.toLocaleString()} more` : "");
     if (s.searching) setTimeout(coverStatus, 4000);
   }
   $("find-covers").onclick = e => busy(e.target, async () => {
     const r = await api("POST", "/api/covers/find-missing");
-    toast(r.queued ? `Looking for ${r.queued} covers` : "Every book already has a cover");
+    toast(r.queued ? `Looking up ${r.queued} books` : "Every book already has a cover and description");
     coverStatus();
   });
   $("rescan").onclick = e => busy(e.target, async () => { await api("POST", "/api/library/scan"); toast("Library rescanned"); coverStatus(); });

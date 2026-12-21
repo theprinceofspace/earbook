@@ -290,12 +290,12 @@ def setup_file_watcher():
         # In a production system, you might want to be more selective
         watcher.trigger_full_scan()
         
-        # If it's a new audiobook file, enhance its description
-        if watcher.media_scanner.is_supported_audiobook_file(file_path):
+        # Look up covers and descriptions for anything new
+        if True:
             try:
-                import asyncio
-                # Schedule description enhancement for the new file
-                asyncio.create_task(watcher.media_scanner.enhance_descriptions_for_new_files([file_path]))
+                # Look for the new book's cover and description in the background
+                import covers
+                covers.worker.queue_missing()
             except Exception as e:
                 logger.debug(f"Could not schedule description enhancement for {file_path}: {e}")
     
