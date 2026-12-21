@@ -1,0 +1,14 @@
+services:
+  earbook:
+    build: .
+    container_name: earbook
+    ports:
+      - "5566:5566"
+    env_file: .env
+    volumes:
+      # Your library folders. Earbook only reads them.
+      - ${AUDIOBOOKS_FOLDER:?Set AUDIOBOOKS_FOLDER in .env}:/media/audiobooks:ro
+      - ${EBOOKS_FOLDER:?Set EBOOKS_FOLDER in .env}:/media/ebooks:ro
+      # Earbook's own database
+      - ./data:/app/data
+    restart: unless-stopped

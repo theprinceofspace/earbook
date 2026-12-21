@@ -1,0 +1,700 @@
+{% extends "base.html" %}
+
+{% block title %}Library - Earbook{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>Library</h2>
+    
+    <div style="margin: 1rem 0; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
+        <input type="text" id="search-input" class="form-control" placeholder="Search books..." 
+               style="flex: 1; min-width: 200px;" onkeyup="filterBooks()">
+        
+        <div class="format-filter-toggle">
+            <button type="button" class="toggle-btn active" data-format="all">All</button>
+            <button type="button" class="toggle-btn" data-format="audiobooks">Audiobooks</button>
+            <button type="button" class="toggle-btn" data-format="ebooks">Ebooks</button>
+        </div>
+        
+        <div class="sort-toggle">
+            <button type="button" class="toggle-btn active" data-sort="newest">Newest</button>
+            <button type="button" class="toggle-btn" data-sort="alpha">A-Z</button>
+        </div>
+    </div>
+</div>
+
+<div id="library-container">
+    <div class="loading"></div> Loading library...
+</div>
+
+<style>
+.book-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 1.5rem;
+    margin-top: 1rem;
+}
+
+.book-card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 1.5rem;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.book-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+}
+
+.book-title {
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 0.5rem;
+    font-size: 1.1rem;
+    line-height: 1.3;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.book-author {
+    color: var(--text-secondary);
+    margin-bottom: 0.5rem;
+    font-size: 0.9rem;
+}
+
+.book-series {
+    color: var(--text-secondary);
+    margin-bottom: 0.5rem;
+    font-size: 0.85rem;
+    font-style: italic;
+}
+
+.clickable-author, .clickable-series {
+    color: var(--link-color);
+    cursor: pointer;
+    text-decoration: underline;
+    transition: color 0.2s ease;
+}
+
+.clickable-author:hover, .clickable-series:hover {
+    color: var(--accent-primary);
+}
+
+.book-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+}
+
+.book-format {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    padding: 0.25rem 0.5rem;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-transform: uppercase;
+}
+
+.book-format.audiobook {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    border-color: var(--border-color);
+}
+
+.book-format.ebook {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    border-color: var(--border-color);
+}
+
+.book-actions {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.book-actions .btn {
+    flex: 1;
+    padding: 0.5rem;
+    font-size: 0.875rem;
+    text-align: center;
+    min-width: 0;
+    white-space: nowrap;
+}
+
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.stat-card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 1rem;
+    text-align: center;
+}
+
+.stat-number {
+    font-size: 1.5rem;
+    font-weight: bold;
+    color: var(--accent-primary);
+    margin-bottom: 0.25rem;
+}
+
+.stat-label {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+}
+
+.empty-state {
+    text-align: center;
+    padding: 3rem 1rem;
+    color: var(--text-secondary);
+}
+
+.sort-toggle, .format-filter-toggle {
+    display: flex;
+}
+
+.sort-toggle .toggle-btn, .format-filter-toggle .toggle-btn {
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    cursor: pointer;
+    font-size: 0.875rem;
+    transition: all 0.2s ease;
+}
+
+.sort-toggle .toggle-btn:first-child, .format-filter-toggle .toggle-btn:first-child {
+    border-radius: 4px 0 0 4px;
+}
+
+.sort-toggle .toggle-btn:last-child, .format-filter-toggle .toggle-btn:last-child {
+    border-radius: 0 4px 4px 0;
+}
+
+.sort-toggle .toggle-btn:not(:first-child), .format-filter-toggle .toggle-btn:not(:first-child) {
+    border-left: none;
+}
+
+.sort-toggle .toggle-btn:hover, .format-filter-toggle .toggle-btn:hover {
+    background: var(--bg-tertiary);
+}
+
+.sort-toggle .toggle-btn.active, .format-filter-toggle .toggle-btn.active {
+    background: var(--accent-primary);
+    color: white;
+    border-color: var(--accent-primary);
+}
+
+@media (max-width: 768px) {
+    .book-grid {
+        grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+        gap: 1rem;
+    }
+    
+    .book-actions {
+        flex-direction: column;
+    }
+    
+    .stats-grid {
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    }
+}
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let allBooks = [];
+let filteredBooks = [];
+let currentFormatFilter = 'all';
+
+async function loadLibrary() {
+    const container = document.getElementById('library-container');
+    container.innerHTML = '<div class="loading"></div> Loading library...';
+    
+    try {
+        const response = await fetch(`/api/library?format_filter=${currentFormatFilter}`);
+        
+        if (response.ok) {
+            allBooks = await response.json();
+            filteredBooks = [...allBooks];
+            // Apply default sort (newest first)
+            applySorting('newest');
+        } else {
+            container.innerHTML = '<div style="color: var(--error-color); text-align: center; padding: 2rem;">Error loading library</div>';
+        }
+    } catch (error) {
+        container.innerHTML = '<div style="color: var(--error-color); text-align: center; padding: 2rem;">Network error loading library</div>';
+    }
+}
+
+function displayBooks() {
+    const container = document.getElementById('library-container');
+    
+    if (!filteredBooks || filteredBooks.length === 0) {
+        container.innerHTML = `
+            <div class="empty-state">
+                <h3>No books found</h3>
+                <p>No books match your current search criteria.</p>
+                <button onclick="clearFilters()" class="btn">Clear Filters</button>
+            </div>
+        `;
+        return;
+    }
+    
+    // Calculate stats
+    const stats = calculateStats(filteredBooks);
+    
+    container.innerHTML = `
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-number">${stats.total}</div>
+                <div class="stat-label">Total Books</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">${stats.totalSizeGB} GB</div>
+                <div class="stat-label">Total Size</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">${stats.authors}</div>
+                <div class="stat-label">Authors</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">${stats.audiobooks}</div>
+                <div class="stat-label">Audiobooks</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">${stats.ebooks}</div>
+                <div class="stat-label">Ebooks</div>
+            </div>
+        </div>
+        
+        <div class="book-grid">
+            ${filteredBooks.map(book => createBookCard(book)).join('')}
+        </div>
+    `;
+}
+
+let FEATURES = { send_to_kindle: false, kindle_sender: '' };
+
+function createBookCard(book) {
+    // Parse series information from title
+    const seriesInfo = parseSeriesInfo(book.title);
+    
+    // Determine actions based on book type
+    const actions = book.type === 'ebook' 
+        ? `
+            <a href="/api/ebooks/${book.id}/download" class="btn" download>Download</a>
+            ${FEATURES.send_to_kindle ? `<button onclick="showSendToKindle(${book.id})" class="btn btn-secondary">Send</button>` : ''}
+            <button onclick="showBookDetails(${book.id}, '${book.type}')" class="btn btn-secondary">Details</button>
+          `
+        : `
+            <a href="/api/audiobooks/${book.id}/download" class="btn" download>Download</a>
+            <button onclick="showBookDetails(${book.id}, '${book.type}')" class="btn btn-secondary">Details</button>
+          `;
+    
+    return `
+        <div class="book-card">
+            <div class="book-title">${escapeHtml(book.title)}</div>
+            <div class="book-author">by <span class="clickable-author" onclick="filterByAuthor('${escapeHtml(book.author || '')}')">${escapeHtml(book.author || 'Unknown Author')}</span></div>
+            ${seriesInfo ? `<div class="book-series">Series: <span class="clickable-series" onclick="filterBySeries('${escapeHtml(seriesInfo.name)}')">${escapeHtml(seriesInfo.name)}</span> #${seriesInfo.number}</div>` : ''}
+            <div class="book-meta">
+                <span class="book-format ${book.type}">${book.type === 'audiobook' ? (book.format || 'M4B').toUpperCase() : book.format.toUpperCase()}</span>
+                <span>${formatFileSize(book.file_size)}${book.duration ? ` • ${formatDuration(book.duration)}` : ''}</span>
+            </div>
+            <div class="book-actions">
+                ${actions}
+            </div>
+        </div>
+    `;
+}
+
+function calculateStats(books) {
+    const authors = new Set(books.map(b => b.author).filter(a => a)).size;
+    const totalSizeBytes = books.reduce((sum, b) => sum + (b.file_size || 0), 0);
+    const totalSizeGB = (totalSizeBytes / (1024 * 1024 * 1024)).toFixed(1);
+    const audiobooks = books.filter(b => b.type === 'audiobook').length;
+    const ebooks = books.filter(b => b.type === 'ebook').length;
+    
+    return {
+        total: books.length,
+        authors,
+        totalSizeGB,
+        audiobooks,
+        ebooks
+    };
+}
+
+function parseSeriesInfo(title) {
+    // Try to parse series information from title
+    // Format: "Series Name # - Title" or "Series Name #Number - Title"
+    const seriesMatch = title.match(/^(.+?)\s+#?(\d+)\s*-\s*(.+)$/);
+    if (seriesMatch) {
+        return {
+            name: seriesMatch[1].trim(),
+            number: parseInt(seriesMatch[2]),
+            title: seriesMatch[3].trim()
+        };
+    }
+    return null;
+}
+
+function filterByAuthor(author) {
+    if (!author) return;
+    
+    document.getElementById('search-input').value = author;
+    filterBooks();
+    
+    // Scroll to top
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function filterBySeries(seriesName) {
+    if (!seriesName) return;
+    
+    document.getElementById('search-input').value = seriesName;
+    filterBooks();
+    
+    // Scroll to top
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function filterBooks() {
+    const searchTerm = document.getElementById('search-input').value.toLowerCase();
+    
+    filteredBooks = allBooks.filter(book => {
+        const matchesSearch = !searchTerm || 
+            book.title.toLowerCase().includes(searchTerm) ||
+            (book.author && book.author.toLowerCase().includes(searchTerm));
+        
+        return matchesSearch;
+    });
+    
+    displayBooks();
+}
+
+function clearFilters() {
+    document.getElementById('search-input').value = '';
+    filteredBooks = [...allBooks];
+    displayBooks();
+}
+
+async function triggerLibraryScan() {
+    const button = event.target;
+    const hideLoading = showLoading(button);
+    
+    try {
+        const response = await fetch('/api/library/scan', { method: 'POST' });
+        if (response.ok) {
+            showAlert('Library rescanned.', 'success');
+            setTimeout(loadLibrary, 500);
+        } else {
+            showAlert('The rescan failed. Check the Earbook log for details.', 'error');
+        }
+    } catch (error) {
+        showAlert(`Network error: ${error.message}`, 'error');
+    } finally {
+        hideLoading();
+    }
+}
+
+function showBookDetails(bookId, bookType) {
+    // Validate bookType parameter
+    if (!bookType || !['audiobook', 'ebook'].includes(bookType)) {
+        console.error(`Invalid book type: ${bookType}`);
+        showAlert('Invalid book type', 'error');
+        return;
+    }
+    
+    const book = allBooks.find(b => b.id === bookId && b.type === bookType);
+    if (!book) {
+        console.error(`Book not found: ${bookType} ID ${bookId}`);
+        showAlert('Book details not available', 'error');
+        return;
+    }
+    
+    // Parse series information
+    const seriesInfo = parseSeriesInfo(book.title);
+    
+    const modal = document.createElement('div');
+    modal.id = 'book-details-modal';
+    modal.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0,0,0,0.8);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 10000;
+        padding: 1rem;
+    `;
+    
+    const actions = book.type === 'ebook' 
+        ? `
+            <a href="/api/ebooks/${book.id}/download" class="btn" download style="flex: 1; text-align: center;">Download</a>
+            ${FEATURES.send_to_kindle ? `<button onclick="document.getElementById('book-details-modal').remove(); showSendToKindle(${book.id})" class="btn btn-secondary" style="flex: 1;">Send</button>` : ''}
+          `
+        : `
+            <a href="/api/audiobooks/${book.id}/download" class="btn" download style="flex: 1; text-align: center;">Download</a>
+          `;
+    
+    modal.innerHTML = `
+        <div style="background: var(--bg-primary); border-radius: 8px; padding: 2rem; max-width: 500px; width: 100%; max-height: 80vh; overflow-y: auto;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+                <h2 style="margin: 0; color: var(--text-primary);">Book Details</h2>
+                <button onclick="document.getElementById('book-details-modal').remove()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: var(--text-secondary);">&times;</button>
+            </div>
+            
+            <div style="margin-bottom: 1rem;">
+                <strong style="color: var(--text-primary);">Title:</strong><br>
+                <span style="color: var(--text-secondary);">${escapeHtml(book.title)}</span>
+            </div>
+            
+            <div style="margin-bottom: 1rem;">
+                <strong style="color: var(--text-primary);">Author:</strong><br>
+                <span class="clickable-author" onclick="filterByAuthor('${escapeHtml(book.author || '')}'); document.getElementById('book-details-modal').remove();" style="color: var(--link-color); cursor: pointer; text-decoration: underline;">${escapeHtml(book.author || 'Unknown Author')}</span>
+            </div>
+            
+            ${seriesInfo ? `
+                <div style="margin-bottom: 1rem;">
+                    <strong style="color: var(--text-primary);">Series:</strong><br>
+                    <span class="clickable-series" onclick="filterBySeries('${escapeHtml(seriesInfo.name)}'); document.getElementById('book-details-modal').remove();" style="color: var(--link-color); cursor: pointer; text-decoration: underline;">${escapeHtml(seriesInfo.name)}</span> #${seriesInfo.number}
+                </div>
+            ` : ''}
+            
+            <div style="margin-bottom: 1rem;">
+                <strong style="color: var(--text-primary);">Type:</strong><br>
+                <span style="color: var(--text-secondary);">${book.type === 'audiobook' ? 'Audiobook' : `Ebook (${book.format.toUpperCase()})`}</span>
+            </div>
+            
+            ${book.year ? `
+                <div style="margin-bottom: 1rem;">
+                    <strong style="color: var(--text-primary);">Year Published:</strong><br>
+                    <span style="color: var(--text-secondary);">${book.year}</span>
+                </div>
+            ` : ''}
+            
+            <div style="margin-bottom: 1rem;">
+                <strong style="color: var(--text-primary);">File Size:</strong><br>
+                <span style="color: var(--text-secondary);">${formatFileSize(book.file_size)}</span>
+            </div>
+            
+            ${book.duration ? `
+                <div style="margin-bottom: 1rem;">
+                    <strong style="color: var(--text-primary);">Duration:</strong><br>
+                    <span style="color: var(--text-secondary);">${formatDuration(book.duration)}</span>
+                </div>
+            ` : ''}
+            
+            <div style="margin-bottom: 1rem;">
+                <strong style="color: var(--text-primary);">File Path:</strong><br>
+                <span style="color: var(--text-secondary); word-break: break-all; font-family: monospace; font-size: 0.875rem;">${escapeHtml(book.file_path)}</span>
+            </div>
+            
+            ${book.description ? `
+                <div style="margin-bottom: 1rem;">
+                    <strong style="color: var(--text-primary);">Description:</strong><br>
+                    <span style="color: var(--text-secondary);">${escapeHtml(book.description)}</span>
+                </div>
+            ` : ''}
+            
+            <div style="margin-bottom: 1rem;">
+                <strong style="color: var(--text-primary);">Added:</strong><br>
+                <span style="color: var(--text-secondary);">${formatDate(book.created_at)}</span>
+            </div>
+            
+            <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
+                ${actions}
+                <button onclick="document.getElementById('book-details-modal').remove()" class="btn btn-secondary" style="flex: 1;">Close</button>
+            </div>
+        </div>
+    `;
+    
+    document.body.appendChild(modal);
+    
+    modal.addEventListener('click', function(e) {
+        if (e.target === modal) {
+            modal.remove();
+        }
+    });
+}
+
+function formatFileSize(bytes) {
+    if (!bytes) return '0 B';
+    
+    const sizes = ['B', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(1024));
+    return Math.round(bytes / Math.pow(1024, i) * 100) / 100 + ' ' + sizes[i];
+}
+
+function formatDuration(seconds) {
+    if (!seconds) return '0:00';
+    
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    
+    if (hours > 0) {
+        return `${hours}:${minutes.toString().padStart(2, '0')}:00`;
+    } else {
+        return `${minutes}:${(seconds % 60).toString().padStart(2, '0')}`;
+    }
+}
+
+function formatDate(dateString) {
+    const date = new Date(dateString);
+    return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+}
+
+function showSendToKindle(bookId) {
+    const modal = document.createElement('div');
+    modal.id = 'kindle-modal';
+    modal.style.cssText = `
+        position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+        background: rgba(0,0,0,0.8); display: flex; align-items: center;
+        justify-content: center; z-index: 10000; padding: 1rem;
+    `;
+    modal.innerHTML = `
+        <div style="background: var(--bg-primary); border-radius: 8px; padding: 2rem; max-width: 420px; width: 100%;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+                <h2 style="margin: 0;">Send to Kindle</h2>
+                <button onclick="document.getElementById('kindle-modal').remove()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: var(--text-secondary);">&times;</button>
+            </div>
+            <p style="color: var(--text-secondary); margin-bottom: 0.5rem; font-size: 0.9rem;">Enter your Kindle email address below.</p>
+            <p style="color: var(--text-secondary); margin-bottom: 1.5rem; font-size: 0.8rem;">
+                ⚠️ First-time setup: Add <strong>${FEATURES.kindle_sender}</strong> to your approved senders at
+                <a href="https://www.amazon.com/myk" target="_blank" style="color: var(--link-color);">amazon.com/myk</a>
+                → Preferences → Personal Document Settings → Approved Personal Document E-mail List.
+            </p>
+            <input type="email" id="kindle-email-input" placeholder="yourname@kindle.com"
+                style="width: 100%; padding: 10px; background: var(--bg-secondary); border: 1px solid var(--border-color);
+                border-radius: 4px; color: var(--text-primary); font-size: 1rem; margin-bottom: 1rem;">
+            <div id="kindle-modal-message" style="margin-bottom: 1rem;"></div>
+            <div style="display: flex; gap: 1rem;">
+                <button onclick="sendToKindle(${bookId})" class="btn" style="flex: 1;">Send</button>
+                <button onclick="document.getElementById('kindle-modal').remove()" class="btn btn-secondary" style="flex: 1;">Cancel</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+    modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
+    setTimeout(() => document.getElementById('kindle-email-input')?.focus(), 100);
+}
+
+async function sendToKindle(bookId) {
+    const emailInput = document.getElementById('kindle-email-input');
+    const msgDiv = document.getElementById('kindle-modal-message');
+    const kindle_email = emailInput.value.trim();
+
+    if (!kindle_email || !kindle_email.includes('@kindle.com')) {
+        msgDiv.innerHTML = '<div style="color: var(--error-color); font-size: 0.9rem;">Please enter a valid @kindle.com address.</div>';
+        return;
+    }
+
+    const sendBtn = emailInput.closest('div').querySelector('.btn');
+    sendBtn.disabled = true;
+    sendBtn.textContent = 'Sending...';
+    msgDiv.innerHTML = '';
+
+    try {
+        const response = await fetch(`/api/ebooks/${bookId}/send-to-kindle`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ kindle_email })
+        });
+        const data = await response.json();
+
+        if (response.ok) {
+            msgDiv.innerHTML = `<div style="color: var(--success-color); font-size: 0.9rem;">✓ ${data.message}</div>`;
+            sendBtn.textContent = 'Sent ✓';
+        } else {
+            msgDiv.innerHTML = `<div style="color: var(--error-color); font-size: 0.9rem;">${data.detail}</div>`;
+            sendBtn.disabled = false;
+            sendBtn.textContent = 'Send';
+        }
+    } catch (error) {
+        msgDiv.innerHTML = `<div style="color: var(--error-color); font-size: 0.9rem;">Network error. Please try again.</div>`;
+        sendBtn.disabled = false;
+        sendBtn.textContent = 'Send';
+    }
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// Sort and filter functionality
+document.addEventListener('DOMContentLoaded', function() {
+    // Initialize format filter toggle
+    const formatButtons = document.querySelectorAll('.format-filter-toggle .toggle-btn');
+    formatButtons.forEach(button => {
+        button.addEventListener('click', function() {
+            // Remove active class from all format buttons
+            formatButtons.forEach(btn => btn.classList.remove('active'));
+            // Add active class to clicked button
+            this.classList.add('active');
+            
+            // Update format filter and reload
+            currentFormatFilter = this.dataset.format;
+            loadLibrary();
+        });
+    });
+    
+    // Initialize sort toggle
+    const sortButtons = document.querySelectorAll('.sort-toggle .toggle-btn');
+    sortButtons.forEach(button => {
+        button.addEventListener('click', function() {
+            // Remove active class from all sort buttons
+            sortButtons.forEach(btn => btn.classList.remove('active'));
+            // Add active class to clicked button
+            this.classList.add('active');
+            
+            // Apply sort
+            const sortType = this.dataset.sort;
+            applySorting(sortType);
+        });
+    });
+    
+    // Load optional features, then the library
+    fetch('/api/features').then(r => r.ok ? r.json() : FEATURES).catch(() => FEATURES)
+        .then(f => { FEATURES = f; loadLibrary(); });
+});
+
+function applySorting(sortType) {
+    if (!filteredBooks || filteredBooks.length === 0) return;
+    
+    if (sortType === 'newest') {
+        // Sort by creation date, newest first
+        filteredBooks.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    } else if (sortType === 'alpha') {
+        // Sort alphabetically by title
+        filteredBooks.sort((a, b) => a.title.localeCompare(b.title));
+    }
+    
+    displayBooks();
+}
+</script>
+{% endblock %}
