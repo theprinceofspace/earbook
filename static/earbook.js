@@ -36,8 +36,22 @@ async function busy(btn, fn) {
 }
 
 async function copyText(text, label) {
-  try { await navigator.clipboard.writeText(text); toast(label || "Copied"); }
-  catch (e) { prompt("Copy this:", text); }
+  // The modern clipboard only works on https pages; most home installs are plain http,
+  // so fall back to the older select-and-copy method.
+  if (navigator.clipboard && window.isSecureContext) {
+    try { await navigator.clipboard.writeText(text); toast(label || "Copied"); return; } catch (e) { /* fall through */ }
+  }
+  const t = document.createElement("textarea");
+  t.value = text;
+  t.setAttribute("readonly", "");
+  t.style.cssText = "position:fixed;top:0;left:0;opacity:0;";
+  document.body.appendChild(t);
+  t.select();
+  t.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+  document.body.removeChild(t);
+  toast(ok ? (label || "Copied") : "Couldn't copy. Select the link and copy it yourself.", !ok);
 }
 
 function fmtDuration(sec) {
