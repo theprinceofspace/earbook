@@ -3,7 +3,6 @@ services:
     # Uses the prebuilt image when it's available, otherwise builds from this folder
     image: ghcr.io/theprinceofspace/earbook:latest
     build: .
-    container_name: earbook
     ports:
       - "5566:5566"
     env_file: .env
