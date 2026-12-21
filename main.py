@@ -93,8 +93,23 @@ def _set_cookie(response: Response, request: Request, token: str):
                         secure=request.url.scheme == "https", max_age=accounts.SESSION_DAYS * 86400)
 
 
+def _local_only(url: str) -> bool:
+    """True if the address only works inside a home network (private IP, localhost, a bare name)."""
+    import ipaddress
+    from urllib.parse import urlparse
+    host = (urlparse(url).hostname or "").lower()
+    if not host or host == "localhost" or host.endswith((".local", ".lan", ".home", ".internal")) or "." not in host:
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+        return ip.is_private or ip.is_loopback or ip.is_link_local
+    except ValueError:
+        return False
+
+
 def me_json(request: Request, user: accounts.User) -> dict:
     return {
+        "feed_local_only": _local_only(feed_url(request, user)),
         "username": user.username,
         "is_admin": user.is_admin,
         "feed_url": feed_url(request, user),

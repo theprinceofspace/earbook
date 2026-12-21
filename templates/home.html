@@ -23,6 +23,7 @@
     <section class="card">
       <h2>Your podcast feed</h2>
       <p class="muted">Every audiobook as an episode in your favorite podcast app. This link is yours alone, so don't share it.</p>
+      <div class="note hidden" id="local-note" style="margin-bottom:.8rem"></div>
       <div class="copybox" style="margin-bottom:.8rem"><input type="text" readonly id="feed"><button class="btn" id="copy">Copy</button></div>
       <div class="row">
         <a class="btn sm" id="apple">Apple Podcasts</a>
@@ -38,12 +39,13 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/books.js?v=3"></script>
+<script src="/static/books.js?v=4"></script>
 <script>
 (async () => {
   const [me, books, stats] = await Promise.all([loadMe(), api("GET", "/api/library"), api("GET", "/api/library/stats")]);
   const feed = me.feed_url;
   document.getElementById("feed").value = feed;
+  if (me.feed_local_only) showLocalNote(document.getElementById("local-note"), me.is_admin);
   document.getElementById("copy").onclick = () => copyText(feed, "Feed link copied");
   const bare = feed.replace(/^https?:\/\//, "");
   document.getElementById("apple").href = "podcast://" + bare;

@@ -18,6 +18,7 @@
     <section id="account" class="card">
       <h2>Your account</h2>
       <p class="muted">Signed in as <b>{{ user.username }}</b>{% if user.is_admin %} (admin){% endif %}.</p>
+      <div class="note hidden" id="local-note" style="margin-bottom:.8rem"></div>
       <label class="field"><span>Your podcast feed link</span>
         <div class="copybox"><input type="text" readonly id="feed"><button class="btn" id="copy-feed">Copy</button></div>
         <small>Paste it into any podcast app. If it ever gets out, make a new one and the old link stops working.
@@ -102,6 +103,8 @@ async function loadAccount() {
   const me = await api("GET", "/api/me");
   $("feed").value = me.feed_url;
   $("kindle").value = me.kindle_email;
+  const n = $("local-note");
+  if (me.feed_local_only) showLocalNote(n, me.is_admin); else n.classList.add("hidden");
 }
 $("copy-feed").onclick = () => copyText($("feed").value, "Feed link copied");
 $("reset-feed").onclick = async e => {
@@ -132,7 +135,7 @@ if (IS_ADMIN) {
   async function save(keys, btn, extra) {
     const body = Object.fromEntries(keys.map(k => [k, $(k).value]));
     Object.assign(body, extra || {});
-    await busy(btn, async () => { await api("PUT", "/api/settings", body); await loadSettings(); toast("Saved"); });
+    await busy(btn, async () => { await api("PUT", "/api/settings", body); await loadSettings(); await loadAccount(); toast("Saved"); });
   }
   $("save-general").onclick = e => save(["feed_title", "public_url"], e.target);
   $("save-email").onclick = e => save(["smtp_server", "smtp_port", "smtp_username", "from_email"], e.target,

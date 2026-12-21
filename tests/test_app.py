@@ -118,3 +118,14 @@ def test_login_lockout(client):
     assert codes[:10] == [401] * 10 and codes[10] == 429
     import accounts
     accounts.limiter.failures.clear()
+
+
+def test_local_address_is_flagged(admin):
+    from main import _local_only
+    assert _local_only("http://10.0.4.97:5566/feed/x.xml")
+    assert _local_only("http://192.168.1.5:5566/feed/x.xml")
+    assert _local_only("http://trove:5566/feed/x.xml")
+    assert _local_only("http://nas.local:5566/feed/x.xml")
+    assert not _local_only("http://8.8.8.8:5566/feed/x.xml")
+    assert not _local_only("https://books.example.com/feed/x.xml")
+    assert admin.get("/api/me").json()["feed_local_only"] is True  # test client uses "testserver"

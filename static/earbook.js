@@ -57,3 +57,11 @@ async function signOut() {
   await api("POST", "/api/logout").catch(() => {});
   location.href = "/login";
 }
+
+function showLocalNote(el, isAdmin) {
+  el.innerHTML = "<b>This link only works on your home network.</b> Podcast apps fetch feeds over the internet, so they can't reach it. " +
+    (isAdmin
+      ? 'Set the address people use to reach Earbook from outside in <a href="/settings#general">Settings, Public address</a>, for example <code>http://your-home-ip:5566</code> or your own domain.'
+      : "Ask whoever runs this Earbook to set its public address.");
+  el.classList.remove("hidden");
+}
