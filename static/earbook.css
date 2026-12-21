@@ -96,6 +96,12 @@ input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px c
   padding-bottom: .5rem; scroll-snap-type: x mandatory; }
 .strip > * { scroll-snap-align: start; }
 
+.coverwrap { position: relative; }
+.kind { position: absolute; right: 7px; bottom: 7px; width: 28px; height: 28px; border-radius: 50%;
+  background: rgba(12,12,12,.72); display: grid; place-items: center; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.kind svg { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 560px) { .kind { width: 24px; height: 24px; right: 5px; bottom: 5px; } .kind svg { width: 14px; height: 14px; } }
+
 /* home */
 .hero { display: grid; grid-template-columns: 220px 1fr; gap: 1.75rem; align-items: center; }
 .hero .eyebrow { color: var(--accent-text); font-weight: 700; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; }

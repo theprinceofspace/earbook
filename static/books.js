@@ -3,11 +3,22 @@
 let ME = null;
 async function loadMe() { if (!ME) ME = await api("GET", "/api/me"); return ME; }
 
+const ICONS = {
+  audiobook: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/></svg>',
+  ebook: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5C5.5 4 9 4 12 6c3-2 6.5-2 9-.5V19c-2.5-1.5-6-1.5-9 .5-3-2-6.5-2-9-.5z"/><path d="M12 6v13.5"/></svg>',
+};
+
+function coverHtml(b, cls) {
+  const label = b.type === "audiobook" ? "Audiobook" : "Ebook";
+  return `<div class="coverwrap ${cls || ""}"><img class="cover" loading="lazy" alt="" src="${b.cover}">
+    <span class="kind" title="${label}" aria-label="${label}">${ICONS[b.type]}</span></div>`;
+}
+
 function bookCard(b) {
   const el = document.createElement("button");
   el.className = "book";
   el.type = "button";
-  el.innerHTML = `<img class="cover" loading="lazy" alt="" src="${b.cover}">
+  el.innerHTML = `${coverHtml(b)}
     <div class="t">${esc(b.title)}</div>
     <div class="a">${esc(b.author || "Unknown author")}</div>`;
   el.addEventListener("click", () => openBook(b));

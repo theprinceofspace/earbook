@@ -38,10 +38,10 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/books.js?v=2"></script>
+<script src="/static/books.js?v=3"></script>
 <script>
 (async () => {
-  const [me, books, stats] = await Promise.all([loadMe(), api("GET", "/api/library?type=audiobook"), api("GET", "/api/library/stats")]);
+  const [me, books, stats] = await Promise.all([loadMe(), api("GET", "/api/library"), api("GET", "/api/library/stats")]);
   const feed = me.feed_url;
   document.getElementById("feed").value = feed;
   document.getElementById("copy").onclick = () => copyText(feed, "Feed link copied");
@@ -55,8 +55,9 @@
     .map(([k, l]) => `<div><b>${(stats[k] || 0).toLocaleString()}</b><span>${l}</span></div>`).join("");
 
   books.sort((a, b) => (b.added || "").localeCompare(a.added || ""));
-  if (books.length) {
-    const b = books[0];
+  const latest = books.find(b => b.type === "audiobook") || books[0];
+  if (latest) {
+    const b = latest;
     document.getElementById("hero").classList.remove("hidden");
     document.getElementById("hero-cover").src = b.cover;
     document.getElementById("hero-title").textContent = b.title;
@@ -65,8 +66,8 @@
     document.getElementById("hero-open").onclick = () => openBook(b);
   }
   const strip = document.getElementById("recent");
-  books.slice(1, 19).forEach(b => strip.appendChild(bookCard(b)));
-  if (!books.length) strip.outerHTML = `<div class="empty">No audiobooks yet. Earbook will find them as soon as they're in your audiobooks folder.</div>`;
+  books.filter(b => b !== latest).slice(0, 18).forEach(b => strip.appendChild(bookCard(b)));
+  if (!books.length) strip.outerHTML = `<div class="empty">No books yet. Earbook finds them as soon as they're in your book folders.</div>`;
 })().catch(e => toast(e.message, true));
 </script>
 {% endblock %}
