@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Welcome · Earbook{% endblock %}
+{% block content %}
+<div class="auth" style="max-width:520px">
+  <div class="logo"><a class="brand"><img class="dark" src="/static/logo-dark.png" alt="Earbook"><img class="light" src="/static/logo-light.png" alt=""></a></div>
+  <form class="card" id="f">
+    <h2>Welcome to Earbook</h2>
+    <p class="muted">Create the admin account. You can add everyone else in Settings afterwards.</p>
+    <div class="note" style="margin-bottom:1.1rem">
+      <div class="check"><span class="{{ 'ok' if library.audiobooks_ok else 'bad' }}">{{ '✓' if library.audiobooks_ok else '✕' }}</span>
+        <span>Audiobooks folder {{ 'found' if library.audiobooks_ok else 'not found' }}</span></div>
+      <div class="check"><span class="{{ 'ok' if library.ebooks_ok else 'bad' }}">{{ '✓' if library.ebooks_ok else '✕' }}</span>
+        <span>Ebooks folder {{ 'found' if library.ebooks_ok else 'not found' }}</span></div>
+      {% if not (library.audiobooks_ok and library.ebooks_ok) %}
+      <p class="small muted" style="margin:.5rem 0 0">Check the folder paths in your <code>.env</code> file, then restart Earbook. You can finish setup now either way.</p>
+      {% endif %}
+    </div>
+    <label class="field"><span>Username</span><input type="text" name="username" autocomplete="username" autocapitalize="none" required></label>
+    <label class="field"><span>Password</span><input type="password" name="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters.</small></label>
+    <label class="field"><span>Library name</span><input type="text" name="feed_title" placeholder="Earbook"><small>Shown as the podcast's name in podcast apps.</small></label>
+    <label class="field"><span>Public address <span class="muted">(optional)</span></span><input type="url" name="public_url" placeholder="https://books.example.com">
+      <small>Only if you reach Earbook through your own domain. Leave blank to use whatever address you open it with.</small></label>
+    <button class="btn primary" style="width:100%;justify-content:center">Create account</button>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}<script>
+document.getElementById("f").addEventListener("submit", e => {
+  e.preventDefault();
+  const f = e.target;
+  busy(f.querySelector("button"), async () => {
+    await api("POST", "/api/setup", { username: f.username.value, password: f.password.value,
+      feed_title: f.feed_title.value, public_url: f.public_url.value });
+    location.href = "/";
+  });
+});
+</script>{% endblock %}

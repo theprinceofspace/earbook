@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="stack" style="--gap:1.5rem">
+  <section class="card hero hidden" id="hero">
+    <img class="cover" id="hero-cover" alt="">
+    <div>
+      <div class="eyebrow">Latest addition</div>
+      <h1 id="hero-title"></h1>
+      <p class="muted" id="hero-author"></p>
+      <p class="muted small" id="hero-meta"></p>
+      <div class="row"><button class="btn primary" id="hero-open">Details</button></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="row" style="justify-content:space-between;margin:1.5rem 0 .9rem">
+      <h2 style="margin:0">Recently added</h2><a href="/library">See all</a>
+    </div>
+    <div class="strip" id="recent"></div>
+  </section>
+
+  <div class="grid-2" style="margin-top:1.5rem">
+    <section class="card">
+      <h2>Your podcast feed</h2>
+      <p class="muted">Every audiobook as an episode in your favorite podcast app. This link is yours alone, so don't share it.</p>
+      <div class="copybox" style="margin-bottom:.8rem"><input type="text" readonly id="feed"><button class="btn" id="copy">Copy</button></div>
+      <div class="row">
+        <a class="btn sm" id="apple">Apple Podcasts</a>
+        <a class="btn sm" id="overcast">Overcast</a>
+        <a class="btn sm" id="pocketcasts">Pocket Casts</a>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Your library</h2>
+      <div class="stats" id="stats" style="margin-top:.75rem"></div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/books.js?v=2"></script>
+<script>
+(async () => {
+  const [me, books, stats] = await Promise.all([loadMe(), api("GET", "/api/library?type=audiobook"), api("GET", "/api/library/stats")]);
+  const feed = me.feed_url;
+  document.getElementById("feed").value = feed;
+  document.getElementById("copy").onclick = () => copyText(feed, "Feed link copied");
+  const bare = feed.replace(/^https?:\/\//, "");
+  document.getElementById("apple").href = "podcast://" + bare;
+  document.getElementById("overcast").href = "overcast://x-callback-url/add?url=" + encodeURIComponent(feed);
+  document.getElementById("pocketcasts").href = "pktc://subscribe/" + bare;
+
+  const s = document.getElementById("stats");
+  s.innerHTML = [["audiobooks", "Audiobooks"], ["ebooks", "Ebooks"], ["hours", "Hours of listening"], ["authors", "Authors"]]
+    .map(([k, l]) => `<div><b>${(stats[k] || 0).toLocaleString()}</b><span>${l}</span></div>`).join("");
+
+  books.sort((a, b) => (b.added || "").localeCompare(a.added || ""));
+  if (books.length) {
+    const b = books[0];
+    document.getElementById("hero").classList.remove("hidden");
+    document.getElementById("hero-cover").src = b.cover;
+    document.getElementById("hero-title").textContent = b.title;
+    document.getElementById("hero-author").textContent = b.author || "Unknown author";
+    document.getElementById("hero-meta").textContent = [fmtDuration(b.duration), b.series].filter(Boolean).join(" · ");
+    document.getElementById("hero-open").onclick = () => openBook(b);
+  }
+  const strip = document.getElementById("recent");
+  books.slice(1, 19).forEach(b => strip.appendChild(bookCard(b)));
+  if (!books.length) strip.outerHTML = `<div class="empty">No audiobooks yet. Earbook will find them as soon as they're in your audiobooks folder.</div>`;
+})().catch(e => toast(e.message, true));
+</script>
+{% endblock %}

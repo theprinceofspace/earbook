@@ -21,12 +21,13 @@ def _bool(name: str, default: bool) -> bool:
 class Config:
     """Runtime configuration."""
 
-    # Login password (stage 2 replaces this with accounts set up in the browser)
+    # Optional: the shared password from older installs. Still accepted by podcast apps
+    # (any username) so existing subscriptions keep working. New installs leave it empty.
     password: str = ""
 
     # Paths inside the container
-    audiobook_path: str = "/media/audiobooks"
-    ebook_path: str = "/media/ebooks"
+    audiobook_path: str = "/app/media/audiobooks"
+    ebook_path: str = "/app/media/ebooks"
     data_path: str = "/app/data"
     static_path: str = "/app/static"
 
@@ -57,8 +58,8 @@ class Config:
     def from_env(cls) -> "Config":
         return cls(
             password=os.getenv("EARBOOK_PASSWORD") or os.getenv("RSS_PASSWORD", ""),
-            audiobook_path=os.getenv("AUDIOBOOK_PATH", "/media/audiobooks"),
-            ebook_path=os.getenv("EBOOK_PATH", "/media/ebooks"),
+            audiobook_path=os.getenv("AUDIOBOOK_PATH", "/app/media/audiobooks"),
+            ebook_path=os.getenv("EBOOK_PATH", "/app/media/ebooks"),
             data_path=os.getenv("DATA_PATH", "/app/data"),
             static_path=os.getenv("STATIC_PATH", "/app/static"),
             public_url=os.getenv("PUBLIC_URL", "").strip().rstrip("/"),
@@ -83,8 +84,6 @@ class Config:
 
     def validate(self) -> None:
         errors = []
-        if not self.password:
-            errors.append("EARBOOK_PASSWORD is required")
         if self.public_url and not self.public_url.startswith(("http://", "https://")):
             errors.append("PUBLIC_URL must start with http:// or https://")
         if not (1 <= self.port <= 65535):
@@ -107,7 +106,6 @@ class Config:
         log = logging.getLogger(__name__)
         log.info("Audiobooks: %s | Ebooks: %s | Port: %s", self.audiobook_path, self.ebook_path, self.port)
         log.info("Public address: %s", self.public_url or "(automatic)")
-        log.info("Send to Kindle: %s", "on" if self.email_configured else "off (no email set up)")
 
 
 config: Optional[Config] = None

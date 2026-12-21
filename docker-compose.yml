@@ -7,8 +7,8 @@ services:
     env_file: .env
     volumes:
       # Your library folders. Earbook only reads them.
-      - ${AUDIOBOOKS_FOLDER:?Set AUDIOBOOKS_FOLDER in .env}:/media/audiobooks:ro
-      - ${EBOOKS_FOLDER:?Set EBOOKS_FOLDER in .env}:/media/ebooks:ro
+      - ${AUDIOBOOKS_FOLDER:?Set AUDIOBOOKS_FOLDER in .env}:/app/media/audiobooks:ro
+      - ${EBOOKS_FOLDER:?Set EBOOKS_FOLDER in .env}:/app/media/ebooks:ro
       # Earbook's own database
       - ./data:/app/data
     restart: unless-stopped

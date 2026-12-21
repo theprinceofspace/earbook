@@ -12,6 +12,8 @@ import html
 
 from config import get_config
 from media_type import mime_type, proper_filename
+from covers import cached_cover
+from accounts import get_setting
 from database import get_db, close_db, AudiobookRepository
 from metadata_extractor import get_metadata_extractor
 
@@ -84,7 +86,7 @@ class RSSGenerator:
         
         # Required RSS elements
         title = SubElement(channel, 'title')
-        title.text = self.config.feed_title
+        title.text = get_setting('feed_title')
         
         description = SubElement(channel, 'description')
         description.text = self.config.feed_description
@@ -97,7 +99,7 @@ class RSSGenerator:
         
         # iTunes-specific elements
         itunes_title = SubElement(channel, 'itunes:title')
-        itunes_title.text = self.config.feed_title
+        itunes_title.text = get_setting('feed_title')
         
         itunes_description = SubElement(channel, 'itunes:description')
         itunes_description.text = self.config.feed_description
@@ -113,14 +115,14 @@ class RSSGenerator:
         itunes_explicit.text = 'false'
         
         # Add logo if configured - use square logo for RSS feed
-        square_logo_url = f"{self.base_url}/static/logo-square.png"
+        square_logo_url = f"{self.base_url}/static/feed-artwork.png"
         
         # RSS image
         image = SubElement(channel, 'image')
         image_url = SubElement(image, 'url')
         image_url.text = square_logo_url
         image_title = SubElement(image, 'title')
-        image_title.text = self.config.feed_title
+        image_title.text = get_setting('feed_title')
         image_link = SubElement(image, 'link')
         image_link.text = f"{self.base_url}/"
         
@@ -202,13 +204,12 @@ class RSSGenerator:
             itunes_duration = SubElement(item, 'itunes:duration')
             itunes_duration.text = self._format_duration(audiobook.duration)
         
-        # Cover art
-        if audiobook.cover_art_path:
-            cover_url = self.metadata_extractor.get_cover_art_url(audiobook.cover_art_path)
-            if cover_url:
-                itunes_image = SubElement(item, 'itunes:image')
-                itunes_image.set('href', f"{self.base_url}{cover_url}")
-        
+        # Cover art (only real covers; podcast apps want JPEG or PNG)
+        if cached_cover("audiobook", audiobook.id):
+            itunes_image = SubElement(item, 'itunes:image')
+            key = f"?key={self.feed_key}" if self.feed_key else ""
+            itunes_image.set('href', f"{self.base_url}/cover/audiobook/{audiobook.id}.jpg{key}")
+
         # Explicit content
         itunes_explicit = SubElement(item, 'itunes:explicit')
         itunes_explicit.text = 'false'

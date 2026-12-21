@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% block title %}Settings · {{ feed_title or "Earbook" }}{% endblock %}
+{% block content %}
+<div class="settings">
+  <nav>
+    <a href="#account">Your account</a>
+    {% if user.is_admin %}
+    <a href="#general">General</a>
+    <a href="#users">People</a>
+    <a href="#covers">Covers</a>
+    <a href="#email">Send to Kindle</a>
+    <a href="#library">Library</a>
+    {% endif %}
+    <a href="#" onclick="signOut();return false">Sign out</a>
+  </nav>
+
+  <div class="stack">
+    <section id="account" class="card">
+      <h2>Your account</h2>
+      <p class="muted">Signed in as <b>{{ user.username }}</b>{% if user.is_admin %} (admin){% endif %}.</p>
+      <label class="field"><span>Your podcast feed link</span>
+        <div class="copybox"><input type="text" readonly id="feed"><button class="btn" id="copy-feed">Copy</button></div>
+        <small>Paste it into any podcast app. If it ever gets out, make a new one and the old link stops working.
+          <a href="#" id="reset-feed">Make a new link</a></small></label>
+      <label class="field"><span>Kindle address</span><input type="email" id="kindle" placeholder="name@kindle.com"></label>
+      <div class="row"><button class="btn" id="save-kindle">Save</button></div>
+      <hr style="border:0;border-top:1px solid var(--line);margin:1.25rem 0">
+      <h3>Change password</h3>
+      <div class="grid-2" style="gap:0 1rem">
+        <label class="field"><span>Current password</span><input type="password" id="cur-pw" autocomplete="current-password"></label>
+        <label class="field"><span>New password</span><input type="password" id="new-pw" autocomplete="new-password" minlength="8"></label>
+      </div>
+      <button class="btn" id="save-pw">Change password</button>
+    </section>
+
+    {% if user.is_admin %}
+    <section id="general" class="card">
+      <h2>General</h2>
+      <label class="field"><span>Library name</span><input type="text" id="feed_title"><small>Shown as the podcast's name in podcast apps.</small></label>
+      <label class="field"><span>Public address</span><input type="url" id="public_url" placeholder="https://books.example.com">
+        <small>The address used in feed links. Leave blank to use whatever address each person opens Earbook with.</small></label>
+      <button class="btn primary" id="save-general">Save</button>
+    </section>
+
+    <section id="users" class="card">
+      <h2>People</h2>
+      <p class="muted">Everyone gets their own sign-in and their own podcast feed link.</p>
+      <table class="users"><tbody id="user-rows"></tbody></table>
+      <details style="margin-top:1rem">
+        <summary class="btn" style="list-style:none;display:inline-flex">Add a person</summary>
+        <div class="grid-2" style="gap:0 1rem;margin-top:1rem">
+          <label class="field"><span>Username</span><input type="text" id="nu-name" autocapitalize="none"></label>
+          <label class="field"><span>Password</span><input type="text" id="nu-pw"><small>Give this to them. They can change it in Settings.</small></label>
+        </div>
+        <label class="switch" style="margin-bottom:1rem"><input type="checkbox" id="nu-admin"> Admin (can change settings and manage people)</label>
+        <button class="btn primary" id="add-user">Add</button>
+      </details>
+    </section>
+
+    <section id="covers" class="card">
+      <h2>Covers</h2>
+      <p class="muted">Earbook uses art inside each file first, then an image in the book's folder. Books with neither get a generated cover.</p>
+      <label class="switch" style="margin-bottom:.8rem"><input type="checkbox" id="covers_online"> Look up missing covers on Open Library</label>
+      <p class="small muted">This sends book titles and authors to <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>, a free book catalog. Nothing else leaves your server.</p>
+      <p id="cover-status" class="small"></p>
+      <button class="btn" id="find-covers">Find missing covers</button>
+    </section>
+
+    <section id="email" class="card">
+      <h2>Send to Kindle</h2>
+      <p class="muted">Earbook emails ebooks from an email account you own. Use an <b>app password</b>, not your normal one:
+        Gmail and iCloud both make these in your account's security settings.
+        Then everyone adds the address below to their approved senders at <a href="https://www.amazon.com/myk" target="_blank" rel="noopener">amazon.com/myk</a>.</p>
+      <div class="grid-2" style="gap:0 1rem">
+        <label class="field"><span>Email server</span><input type="text" id="smtp_server" placeholder="smtp.gmail.com"><small>Gmail: smtp.gmail.com · iCloud: smtp.mail.me.com</small></label>
+        <label class="field"><span>Port</span><input type="text" id="smtp_port" placeholder="587"></label>
+        <label class="field"><span>Username</span><input type="text" id="smtp_username" placeholder="you@gmail.com" autocapitalize="none"></label>
+        <label class="field"><span>App password</span><input type="password" id="smtp_password" autocomplete="new-password"><small id="pw-hint"></small></label>
+        <label class="field"><span>Send from</span><input type="email" id="from_email" placeholder="you@gmail.com"><small>Usually the same as the username.</small></label>
+      </div>
+      <div class="row"><button class="btn primary" id="save-email">Save</button><button class="btn" id="test-email">Test sign-in</button></div>
+    </section>
+
+    <section id="library" class="card">
+      <h2>Library</h2>
+      <p class="muted small" id="paths"></p>
+      <p class="muted small">Earbook watches these folders and adds new books on its own. Rescan if something's missing.</p>
+      <button class="btn" id="rescan">Rescan library</button>
+      <p class="muted small" style="margin-top:1rem" id="version"></p>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const $ = id => document.getElementById(id);
+const IS_ADMIN = {{ 'true' if user.is_admin else 'false' }};
+const ME_NAME = {{ user.username | tojson }};
+
+async function loadAccount() {
+  const me = await api("GET", "/api/me");
+  $("feed").value = me.feed_url;
+  $("kindle").value = me.kindle_email;
+}
+$("copy-feed").onclick = () => copyText($("feed").value, "Feed link copied");
+$("reset-feed").onclick = async e => {
+  e.preventDefault();
+  if (!confirm("Make a new feed link? The old one stops working, so you'll need to re-add the feed in your podcast app.")) return;
+  const me = await api("POST", "/api/me/reset-feed");
+  $("feed").value = me.feed_url;
+  toast("New feed link ready");
+};
+$("save-kindle").onclick = e => busy(e.target, async () => { await api("PUT", "/api/me", { kindle_email: $("kindle").value }); toast("Saved"); });
+$("save-pw").onclick = e => busy(e.target, async () => {
+  await api("PUT", "/api/me", { current_password: $("cur-pw").value, new_password: $("new-pw").value });
+  $("cur-pw").value = $("new-pw").value = "";
+  toast("Password changed. Other devices are signed out.");
+});
+loadAccount().catch(e => toast(e.message, true));
+
+if (IS_ADMIN) {
+  const FIELDS = ["feed_title", "public_url", "smtp_server", "smtp_port", "smtp_username", "from_email"];
+  async function loadSettings() {
+    const s = await api("GET", "/api/settings");
+    FIELDS.forEach(k => ($(k).value = s[k] || ""));
+    $("covers_online").checked = s.covers_online !== "off";
+    $("pw-hint").textContent = s.smtp_password_set ? "Saved. Leave blank to keep it." : "";
+    $("paths").textContent = `Audiobooks: ${s.library.audiobooks} · Ebooks: ${s.library.ebooks}`;
+    $("version").textContent = `Earbook ${s.version}`;
+  }
+  async function save(keys, btn, extra) {
+    const body = Object.fromEntries(keys.map(k => [k, $(k).value]));
+    Object.assign(body, extra || {});
+    await busy(btn, async () => { await api("PUT", "/api/settings", body); await loadSettings(); toast("Saved"); });
+  }
+  $("save-general").onclick = e => save(["feed_title", "public_url"], e.target);
+  $("save-email").onclick = e => save(["smtp_server", "smtp_port", "smtp_username", "from_email"], e.target,
+    { smtp_password: $("smtp_password").value }).then(() => ($("smtp_password").value = ""));
+  $("test-email").onclick = e => busy(e.target, async () => { const r = await api("POST", "/api/settings/test-email"); toast(r.message); });
+  $("covers_online").onchange = async e => {
+    await api("PUT", "/api/settings", { covers_online: e.target.checked ? "on" : "off" }).catch(err => toast(err.message, true));
+    toast(e.target.checked ? "Online lookups on" : "Online lookups off");
+  };
+  async function coverStatus() {
+    const s = await api("GET", "/api/covers/status");
+    $("cover-status").textContent = `${s.with_cover.toLocaleString()} of ${s.total.toLocaleString()} books have a cover` +
+      (s.searching ? ` · searching for ${s.searching.toLocaleString()} more` : "");
+    if (s.searching) setTimeout(coverStatus, 4000);
+  }
+  $("find-covers").onclick = e => busy(e.target, async () => {
+    const r = await api("POST", "/api/covers/find-missing");
+    toast(r.queued ? `Looking for ${r.queued} covers` : "Every book already has a cover");
+    coverStatus();
+  });
+  $("rescan").onclick = e => busy(e.target, async () => { await api("POST", "/api/library/scan"); toast("Library rescanned"); coverStatus(); });
+
+  async function loadUsers() {
+    const users = await api("GET", "/api/users");
+    $("user-rows").innerHTML = users.map(u => `
+      <tr><td><b>${esc(u.username)}</b> ${u.is_admin ? '<span class="tag">Admin</span>' : ""}
+        ${u.username === ME_NAME ? '<span class="muted small">(you)</span>' : ""}</td>
+      <td><div class="row" style="justify-content:flex-end">
+        <button class="btn ghost sm" data-act="pw" data-id="${u.id}" data-name="${esc(u.username)}">New password</button>
+        <button class="btn ghost sm" data-act="feed" data-id="${u.id}" data-name="${esc(u.username)}">New feed link</button>
+        ${u.username === ME_NAME ? "" : `<button class="btn ghost sm" data-act="admin" data-id="${u.id}" data-admin="${u.is_admin}">${u.is_admin ? "Remove admin" : "Make admin"}</button>
+        <button class="btn ghost sm danger" data-act="del" data-id="${u.id}" data-name="${esc(u.username)}">Remove</button>`}
+      </div></td></tr>`).join("");
+  }
+  $("user-rows").addEventListener("click", async e => {
+    const b = e.target.closest("button[data-act]");
+    if (!b) return;
+    const id = b.dataset.id, name = b.dataset.name;
+    try {
+      if (b.dataset.act === "pw") {
+        const pw = prompt(`New password for ${name} (at least 8 characters):`);
+        if (!pw) return;
+        await api("PUT", `/api/users/${id}`, { password: pw });
+        toast(`Password changed for ${name}`);
+      } else if (b.dataset.act === "feed") {
+        if (!confirm(`Make a new feed link for ${name}? Their old link stops working.`)) return;
+        await api("PUT", `/api/users/${id}`, { reset_feed: true });
+        toast(`New feed link made for ${name}`);
+      } else if (b.dataset.act === "admin") {
+        await api("PUT", `/api/users/${id}`, { is_admin: b.dataset.admin !== "true" });
+      } else if (b.dataset.act === "del") {
+        if (!confirm(`Remove ${name}? Their feed link stops working right away.`)) return;
+        await api("DELETE", `/api/users/${id}`);
+        toast(`${name} removed`);
+      }
+      loadUsers();
+    } catch (err) { toast(err.message, true); }
+  });
+  $("add-user").onclick = e => busy(e.target, async () => {
+    await api("POST", "/api/users", { username: $("nu-name").value, password: $("nu-pw").value, is_admin: $("nu-admin").checked });
+    toast(`${$("nu-name").value} added`);
+    $("nu-name").value = $("nu-pw").value = ""; $("nu-admin").checked = false;
+    loadUsers();
+  });
+
+  loadSettings().catch(e => toast(e.message, true));
+  loadUsers().catch(e => toast(e.message, true));
+  coverStatus().catch(() => {});
+}
+</script>
+{% endblock %}

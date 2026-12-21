@@ -165,7 +165,16 @@ class MediaScanner:
             except Exception as e:
                 logger.warning(f"Could not extract metadata for {file_path}: {e}")
                 # Continue with basic file info
-            
+
+            # No author in the tags or the name: use the top folder (Author/Book/file.m4b)
+            if not file_info.get('author'):
+                try:
+                    rel = file_path.relative_to(self.config.audiobook_path)
+                    if len(rel.parts) >= 2:
+                        file_info['author'] = self._sanitize_text(rel.parts[0])
+                except ValueError:
+                    pass
+
             return file_info
             
         except Exception as e:

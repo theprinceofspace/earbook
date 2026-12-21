@@ -1,29 +1,50 @@
 # Earbook
 
-Your audiobooks and ebooks on your own server, with a private podcast feed so you can listen in any podcast app.
+Your audiobooks and ebooks on your own server. Browse your library, download books, send ebooks to a Kindle,
+and listen to every audiobook in your favorite podcast app through your own private feed.
 
-> Work in progress. Setup in the browser, user accounts and per-person feed links are coming next.
+Free and open source. Runs in Docker.
 
-## Quick start (Docker)
+## Install
 
 ```sh
-cp .env.example .env    # then edit it: your book folders and a password
+mkdir earbook && cd earbook
+curl -L https://github.com/theprinceofspace/earbook/archive/refs/heads/master.tar.gz | tar xz --strip-components=1
+cp .env.example .env     # then set your two book folders
 docker compose up -d --build
 ```
 
-Open `http://<your-server>:5566` and sign in.
+Open `http://<your-server>:5566`. The first visit asks you to create the admin account. That's it.
+
+Earbook only reads your book folders. It never changes or deletes your files.
 
 ## Podcast feed
 
-The feed lives at `/podcast.xml`. Podcast apps sign in with any username and your Earbook password.
-Audio is served with the right file type for what each file really is, and supports streaming.
+Everyone you add gets their own sign-in and their own private feed link (Settings, or the Home page).
+Paste it into Apple Podcasts, Overcast, Pocket Casts or any podcast app. If a link ever gets out,
+make a new one in Settings and the old one stops working.
 
-If people reach Earbook from outside your home through a domain, set `PUBLIC_URL` in `.env` so feed links use it.
+**Listening away from home** needs Earbook to be reachable from the internet, the same as any self-hosted app:
+forward the port on your router, or put it behind your own domain with a reverse proxy (Synology has one built in).
+If you use a domain, enter it as the **Public address** in Settings so feed links use it.
+HTTPS is recommended when Earbook is on the open internet, so passwords and feed links travel encrypted.
 
-## Send to Kindle (optional)
+## Covers
 
-Fill in the email settings in `.env` with your own email account (Gmail and iCloud need an app password),
-then add that address to your approved senders at amazon.com/myk.
+Earbook uses art embedded in each file first, then an image in the book's folder (`cover.jpg`, `folder.jpg` and similar),
+then looks up the title on [Open Library](https://openlibrary.org). Books with no cover anywhere get a generated title cover.
+Admins can replace any cover from the book's details. Online lookups can be turned off in Settings.
+
+## Send to Kindle
+
+In Settings, enter an email account you own (Gmail and iCloud need an app password). Then each person adds that
+address to their approved senders at [amazon.com/myk](https://www.amazon.com/myk) and saves their Kindle address once.
+
+## Moving from an older Earbook
+
+Keep your `data` folder and use the same folders. Your library and feed episodes carry over.
+If your old setup used `RSS_PASSWORD`, add `EARBOOK_PASSWORD=<that password>` to `.env` and existing podcast
+subscriptions keep working while you switch everyone to personal feed links.
 
 ## License
 
