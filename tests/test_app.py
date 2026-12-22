@@ -200,3 +200,14 @@ def test_feed_description_default_and_setting(admin):
     assert "Books for the Peters house." in anon.get("/feed/" + key).text
     admin.put("/api/settings", json={"feed_description": ""})
     assert accounts.DEFAULT_FEED_DESCRIPTION in anon.get("/feed/" + key).text
+
+
+def test_old_feed_does_not_hand_out_a_personal_key(client):
+    import base64
+    anon = client.__class__(client.app)
+    auth = "Basic " + base64.b64encode(b"anyone:legacy-shared-pw").decode()
+    xml = anon.get("/podcast.xml", headers={"Authorization": auth}).text
+    assert "<enclosure" in xml and "key=" not in xml
+    book = xml.split('<enclosure url="')[1].split('"')[0]
+    path = book.split("testserver", 1)[1]
+    assert anon.get(path, headers={"Authorization": auth, "Range": "bytes=0-9"}).status_code == 206

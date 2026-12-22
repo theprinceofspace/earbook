@@ -4,7 +4,8 @@ services:
     image: ghcr.io/theprinceofspace/earbook:latest
     build: .
     ports:
-      - "5566:5566"
+      # The port on your server. Set EARBOOK_PORT in .env to use a different one.
+      - "${EARBOOK_PORT:-5566}:5566"
     env_file: .env
     volumes:
       # Your library folders. Earbook only reads them.

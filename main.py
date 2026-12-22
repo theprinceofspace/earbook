@@ -289,11 +289,11 @@ async def settings_page(request: Request):
 
 # ---------------------------------------------------------------- feed
 
-def _feed_response(request: Request, user: accounts.User) -> Response:
+def _feed_response(request: Request, user: accounts.User, with_key: bool = True) -> Response:
     if user.feed_paused:
         raise HTTPException(403, "This feed link is paused. Make a new one in Earbook's Settings.")
     usage.record(user.id, "feed", client_ip(request))
-    xml = get_rss_generator().generate_feed(base_url(request), user.feed_key)
+    xml = get_rss_generator().generate_feed(base_url(request), user.feed_key if with_key else "")
     return Response(xml, media_type="application/rss+xml; charset=utf-8",
                     headers={"Cache-Control": "no-cache"})
 
@@ -308,8 +308,11 @@ async def personal_feed(key: str, request: Request):
 
 @app.get("/podcast.xml")
 async def legacy_feed(request: Request):
-    """The old single feed address, kept so existing subscriptions keep working."""
-    return _feed_response(request, current_user(request))
+    """The old single feed address, kept so existing subscriptions keep working.
+    Podcast apps on the old feed sign in with a password and send it again for each episode,
+    so their audio links carry no feed key (nobody's personal link is handed out this way)."""
+    signed_in_with_password = request.headers.get("Authorization", "").startswith("Basic ")
+    return _feed_response(request, current_user(request), with_key=not signed_in_with_password)
 
 
 def _audio_response(path: str) -> FileResponse:
