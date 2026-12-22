@@ -17,6 +17,7 @@ from pydantic import BaseModel
 
 import accounts
 import covers
+import usage
 from auth import AuthMiddleware, COOKIE, current_user, admin_user, client_ip
 from config import get_config
 from database import init_database, get_database
@@ -35,6 +36,7 @@ VERSION = "1.0.0"
 async def lifespan(app: FastAPI):
     logger.info("Starting Earbook %s", VERSION)
     await init_database()
+    usage.migrate()
     loop = asyncio.get_running_loop()
 
     def initial_scan():
@@ -65,6 +67,9 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Earbook", version=VERSION, lifespan=lifespan, docs_url=None, redoc_url=None)
 app.add_middleware(AuthMiddleware)
+# Read the visitor's real address and https from a reverse proxy (added last, so it runs first)
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
 app.mount("/static", StaticFiles(directory=config.static_path), name="static")
 
 
@@ -110,6 +115,7 @@ def _local_only(url: str) -> bool:
 def me_json(request: Request, user: accounts.User) -> dict:
     return {
         "feed_local_only": _local_only(feed_url(request, user)),
+        "feed_paused": bool(user.feed_paused),
         "username": user.username,
         "is_admin": user.is_admin,
         "feed_url": feed_url(request, user),
@@ -274,6 +280,9 @@ async def settings_page(request: Request):
 # ---------------------------------------------------------------- feed
 
 def _feed_response(request: Request, user: accounts.User) -> Response:
+    if user.feed_paused:
+        raise HTTPException(403, "This feed link is paused. Make a new one in Earbook's Settings.")
+    usage.record(user.id, "feed", client_ip(request))
     xml = get_rss_generator().generate_feed(base_url(request), user.feed_key)
     return Response(xml, media_type="application/rss+xml; charset=utf-8",
                     headers={"Cache-Control": "no-cache"})
@@ -299,16 +308,30 @@ def _audio_response(path: str) -> FileResponse:
                         headers={"Cache-Control": "private, max-age=3600"})
 
 
+def _allow_download(request: Request, kind: str, book_id: int, event: str = "download"):
+    user = current_user(request)
+    ip = client_ip(request)
+    try:
+        usage.check_download(user, ip, kind, book_id)
+    except usage.Refused as r:
+        raise HTTPException(r.status, r.message)
+    usage.record(user.id, event, ip, kind, book_id)
+
+
 @app.get("/audio/{audiobook_id}/{name}")
-async def audio(audiobook_id: int, name: str):
-    return _audio_response(_book("audiobook", audiobook_id).file_path)
+async def audio(audiobook_id: int, name: str, request: Request):
+    path = _book("audiobook", audiobook_id).file_path
+    _allow_download(request, "audiobook", audiobook_id, "audio")
+    return _audio_response(path)
 
 
 @app.get("/audiobooks/{file_path:path}")
-async def legacy_audio(file_path: str):
+async def legacy_audio(file_path: str, request: Request):
     full = os.path.join(config.audiobook_path, unquote(file_path))
     if not _inside(config.audiobook_path, full) or not os.path.isfile(full):
         raise HTTPException(404, "Not found")
+    book = get_database().get_audiobook_by_path(full)
+    _allow_download(request, "audiobook", book.id if book else 0, "audio")
     return _audio_response(full)
 
 
@@ -387,14 +410,16 @@ async def scan_library(user=Depends(admin_user)):
 
 
 @app.get("/api/audiobooks/{book_id}/download")
-async def download_audiobook(book_id: int):
+async def download_audiobook(book_id: int, request: Request):
     b = _book("audiobook", book_id)
+    _allow_download(request, "audiobook", book_id)
     return FileResponse(b.file_path, media_type=mime_type(b.file_path), filename=proper_filename(b.file_path))
 
 
 @app.get("/api/ebooks/{book_id}/download")
-async def download_ebook(book_id: int):
+async def download_ebook(book_id: int, request: Request):
     e = _book("ebook", book_id)
+    _allow_download(request, "ebook", book_id)
     return FileResponse(e.file_path, media_type="application/epub+zip", filename=os.path.basename(e.file_path))
 
 
@@ -406,7 +431,7 @@ KINDLE_RE = re.compile(r"^[^@\s]+@(free\.)?kindle\.com$", re.I)
 
 
 @app.post("/api/ebooks/{book_id}/send-to-kindle")
-async def send_to_kindle(book_id: int, data: KindleIn, user=Depends(current_user)):
+async def send_to_kindle(book_id: int, data: KindleIn, request: Request, user=Depends(current_user)):
     from email_service import send_to_kindle as send
     address = (data.kindle_email or user.kindle_email or "").strip()
     if not KINDLE_RE.match(address):
@@ -417,6 +442,7 @@ async def send_to_kindle(book_id: int, data: KindleIn, user=Depends(current_user
     result = await asyncio.get_running_loop().run_in_executor(None, send, e.file_path, address)
     if not result["success"]:
         raise HTTPException(502, result["error"])
+    usage.record(user.id, "kindle", client_ip(request), "ebook", book_id)
     return result
 
 
@@ -454,6 +480,11 @@ async def update_me(data: MeIn, request: Request, user=Depends(current_user)):
     return resp
 
 
+@app.get("/api/me/activity")
+async def my_activity(user=Depends(current_user)):
+    return usage.recent_for(user.id)
+
+
 @app.post("/api/me/reset-feed")
 async def reset_feed(request: Request, user=Depends(current_user)):
     user = accounts.update_user(user.id, reset_feed_key=True)
@@ -462,7 +493,8 @@ async def reset_feed(request: Request, user=Depends(current_user)):
 
 # ---------------------------------------------------------------- admin: settings
 
-SETTING_KEYS = ("public_url", "feed_title", "smtp_server", "smtp_port", "smtp_username", "from_email", "covers_online")
+SETTING_KEYS = ("public_url", "feed_title", "smtp_server", "smtp_port", "smtp_username", "from_email", "covers_online",
+                "limit_places", "limit_books")
 
 
 @app.get("/api/settings")
@@ -471,6 +503,7 @@ async def get_settings(user=Depends(admin_user)):
     data["smtp_password_set"] = bool(accounts.get_setting("smtp_password"))
     data["library"] = {"audiobooks": config.audiobook_path, "ebooks": config.ebook_path}
     data["version"] = VERSION
+    data["sees_real_addresses"] = usage.sees_real_addresses()
     return data
 
 
@@ -485,6 +518,9 @@ async def put_settings(data: dict, user=Depends(admin_user)):
             v = _check_url(v)
         if k == "smtp_port" and v and not v.isdigit():
             raise HTTPException(400, "The email port should be a number, usually 587.")
+        if k in ("limit_places", "limit_books"):
+            if not v.isdigit() or int(v) > 10000:
+                raise HTTPException(400, "Limits are whole numbers. Use 0 to turn a limit off.")
         if k == "covers_online":
             v = "on" if v in ("on", "true", "1") else "off"
         if k == "smtp_password" and v == "":
@@ -517,6 +553,7 @@ class UserEditIn(BaseModel):
     password: Optional[str] = None
     is_admin: Optional[bool] = None
     reset_feed: bool = False
+    paused: Optional[bool] = None
 
 
 def _user_json(u: accounts.User) -> dict:
@@ -526,7 +563,8 @@ def _user_json(u: accounts.User) -> dict:
 
 @app.get("/api/users")
 async def users(user=Depends(admin_user)):
-    return [_user_json(u) for u in accounts.list_users()]
+    stats = usage.user_stats()
+    return [{**_user_json(u), **stats.get(u.id, {})} for u in accounts.list_users()]
 
 
 @app.post("/api/users")
@@ -535,6 +573,13 @@ async def add_user(data: NewUserIn, user=Depends(admin_user)):
     if accounts.find_user(data.username):
         raise HTTPException(400, "That username is taken.")
     return _user_json(accounts.create_user(data.username, data.password, data.is_admin))
+
+
+@app.get("/api/users/{user_id}/activity")
+async def user_activity(user_id: int, user=Depends(admin_user)):
+    if not accounts.get_user(user_id):
+        raise HTTPException(404, "No such user")
+    return usage.recent_for(user_id, limit=5000)
 
 
 def _admins_left_without(user_id: int) -> int:
@@ -554,6 +599,9 @@ async def edit_user(user_id: int, data: UserEditIn, user=Depends(admin_user)):
         fields["is_admin"] = data.is_admin
     if data.reset_feed:
         fields["reset_feed_key"] = True
+    if data.paused is not None:
+        fields["feed_paused"] = data.paused
+        fields["paused_reason"] = "Paused by the admin" if data.paused else None
     u = accounts.update_user(user_id, **fields)
     if not u:
         raise HTTPException(404, "No such user")

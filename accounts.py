@@ -30,6 +30,8 @@ class User(Base):
     feed_key = Column(String, unique=True, nullable=False, index=True)
     kindle_email = Column(String, nullable=True)
     created_at = Column(DateTime, default=_now)
+    feed_paused = Column(Boolean, default=False, nullable=False)
+    paused_reason = Column(Text, nullable=True)
 
 
 class LoginSession(Base):
@@ -78,6 +80,8 @@ SETTING_DEFAULTS = {
     "smtp_password": lambda c: c.smtp_password,
     "from_email": lambda c: c.from_email,
     "covers_online": lambda c: "on",
+    "limit_places": lambda c: "10",
+    "limit_books": lambda c: "20",
 }
 
 _cache: dict = {}
@@ -201,6 +205,8 @@ def update_user(user_id: int, **fields) -> Optional[User]:
             db.query(LoginSession).filter(LoginSession.user_id == user_id).delete()
         if fields.pop("reset_feed_key", False):
             user.feed_key = new_feed_key()
+            user.feed_paused = False
+            user.paused_reason = None
         for k, v in fields.items():
             setattr(user, k, v)
         db.commit()

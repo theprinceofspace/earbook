@@ -138,3 +138,54 @@ def test_feed_and_site_ask_not_to_be_indexed(admin):
         assert tag in r.text
     assert "noindex" in r.headers["x-robots-tag"]
     assert "Disallow: /" in admin.__class__(admin.app).get("/robots.txt").text
+
+
+def _key(c):
+    return c.get("/api/me").json()["feed_url"].rsplit("/", 1)[1][:-4]
+
+
+def test_usage_stats_history_and_limits(admin):
+    import usage
+    anon = admin.__class__(admin.app)
+    r = admin.post("/api/users", json={"username": "sharer", "password": "sharer-pass-1"})
+    sid = r.json()["id"]
+    s = admin.__class__(admin.app)
+    s.post("/api/login", json={"username": "sharer", "password": "sharer-pass-1"})
+    key = _key(s)
+    books = [b for b in admin.get("/api/library").json() if b["type"] == "audiobook"]
+
+    # A normal download is counted, shows in stats and in the admin's history view
+    assert anon.get(f"/audio/{books[0]['id']}/x.m4b?key={key}").status_code == 200
+    row = [u for u in admin.get("/api/users").json() if u["id"] == sid][0]
+    assert row["places_7d"] == 1 and row["books_7d"] == 1 and not row["paused"]
+    hist = admin.get(f"/api/users/{sid}/activity").json()
+    assert hist[0]["title"] == books[0]["title"]
+    assert s.get(f"/api/users/{sid}/activity").status_code == 403  # only admins see others' history
+    assert s.get("/api/me/activity").json()[0]["id"] == books[0]["id"]
+
+    # Daily book cap: a new book over the cap is refused, a book already started still works
+    admin.put("/api/settings", json={"limit_books": "1"})
+    assert anon.get(f"/audio/{books[1]['id']}/x.m4b?key={key}").status_code == 429
+    assert anon.get(f"/audio/{books[0]['id']}/x.m4b?key={key}").status_code == 200
+    admin.put("/api/settings", json={"limit_books": "20"})
+
+    # Used from too many places: the link pauses itself
+    admin.put("/api/settings", json={"limit_places": "2"})
+    codes = [anon.get(f"/audio/{books[0]['id']}/x.m4b?key={key}", headers={"X-Forwarded-For": f"8.8.8.{n}"}).status_code
+             for n in range(1, 4)]
+    assert 403 in codes
+    row = [u for u in admin.get("/api/users").json() if u["id"] == sid][0]
+    assert row["paused"] and "places" in row["paused_reason"]
+    assert anon.get(f"/feed/{key}.xml").status_code == 403
+    assert s.get("/api/me").json()["feed_paused"] is True
+
+    # A new link turns it back on
+    new_key = s.post("/api/me/reset-feed").json()["feed_url"].rsplit("/", 1)[1][:-4]
+    assert anon.get(f"/feed/{new_key}.xml").status_code == 200
+    admin.put("/api/settings", json={"limit_places": "10"})
+
+    # The admin can pause and unpause by hand
+    admin.put(f"/api/users/{sid}", json={"paused": True})
+    assert anon.get(f"/feed/{new_key}.xml").status_code == 403
+    admin.put(f"/api/users/{sid}", json={"paused": False})
+    assert anon.get(f"/feed/{new_key}.xml").status_code == 200

@@ -39,13 +39,17 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/books.js?v=5"></script>
+<script src="/static/books.js?v=6"></script>
 <script>
 (async () => {
   const [me, books, stats] = await Promise.all([loadMe(), api("GET", "/api/library"), api("GET", "/api/library/stats")]);
   const feed = me.feed_url;
   document.getElementById("feed").value = feed;
-  if (me.feed_local_only) showLocalNote(document.getElementById("local-note"), me.is_admin);
+  if (me.feed_paused) {
+    const n = document.getElementById("local-note");
+    n.innerHTML = '<b>Your feed link is paused.</b> It was used from more places than this Earbook allows. <a href="/settings#account">Make a new link in Settings</a>.';
+    n.classList.remove("hidden");
+  } else if (me.feed_local_only) showLocalNote(document.getElementById("local-note"), me.is_admin);
   document.getElementById("copy").onclick = () => copyText(feed, "Feed link copied");
   const bare = feed.replace(/^https?:\/\//, "");
   document.getElementById("apple").href = "podcast://" + bare;

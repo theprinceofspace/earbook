@@ -7,6 +7,7 @@
     {% if user.is_admin %}
     <a href="#general">General</a>
     <a href="#users">People</a>
+    <a href="#limits">Sharing limits</a>
     <a href="#covers">Covers</a>
     <a href="#email">Send to Kindle</a>
     <a href="#library">Library</a>
@@ -23,6 +24,7 @@
         <div class="copybox"><input type="text" readonly id="feed"><button class="btn" id="copy-feed">Copy</button></div>
         <small>Paste it into any podcast app. If it ever gets out, make a new one and the old link stops working.
           <a href="#" id="reset-feed">Make a new link</a></small></label>
+      <div id="my-activity" style="margin-bottom:1rem"></div>
       <label class="field"><span>Kindle address</span><input type="email" id="kindle" placeholder="name@kindle.com"></label>
       <div class="row"><button class="btn" id="save-kindle">Save</button></div>
       <hr style="border:0;border-top:1px solid var(--line);margin:1.25rem 0">
@@ -45,7 +47,9 @@
 
     <section id="users" class="card">
       <h2>People</h2>
-      <p class="muted">Everyone gets their own sign-in and their own podcast feed link.</p>
+      <p class="muted">Everyone gets their own sign-in and their own podcast feed link. Counts cover the past 7 days.
+        A household usually downloads from 1 to 3 places; many more can mean a feed link has been shared.</p>
+      <div class="note hidden" id="proxy-note" style="margin-bottom:.8rem"></div>
       <table class="users"><tbody id="user-rows"></tbody></table>
       <details style="margin-top:1rem">
         <summary class="btn" style="list-style:none;display:inline-flex">Add a person</summary>
@@ -56,6 +60,16 @@
         <label class="switch" style="margin-bottom:1rem"><input type="checkbox" id="nu-admin"> Admin (can change settings and manage people)</label>
         <button class="btn primary" id="add-user">Add</button>
       </details>
+    </section>
+
+    <section id="limits" class="card">
+      <h2>Sharing limits</h2>
+      <p class="muted">Feeds are for you and your household. These limits stop a feed link that has been shared. Use 0 to turn a limit off.</p>
+      <div class="grid-2" style="gap:0 1rem">
+        <label class="field"><span>Pause a feed link used from more than</span><input type="number" min="0" id="limit_places"><small>different places in a day</small></label>
+        <label class="field"><span>Books each person can download a day</span><input type="number" min="0" id="limit_books"><small>Books already started that day always finish.</small></label>
+      </div>
+      <button class="btn primary" id="save-limits">Save</button>
     </section>
 
     <section id="covers" class="card">
@@ -103,6 +117,12 @@ async function loadAccount() {
   const me = await api("GET", "/api/me");
   $("feed").value = me.feed_url;
   $("kindle").value = me.kindle_email;
+  if (me.feed_paused) {
+    const n2 = $("local-note");
+    n2.innerHTML = "<b>Your feed link is paused.</b> It was used from more places than this Earbook allows. Make a new link below, then re-add it in your podcast app.";
+    n2.classList.remove("hidden");
+    return;
+  }
   const n = $("local-note");
   if (me.feed_local_only) showLocalNote(n, me.is_admin); else n.classList.add("hidden");
 }
@@ -122,8 +142,24 @@ $("save-pw").onclick = e => busy(e.target, async () => {
 });
 loadAccount().catch(e => toast(e.message, true));
 
+function ago(iso) {
+  if (!iso) return "never";
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 3600) return "just now";
+  if (s < 86400) return `${Math.floor(s / 3600)} hr ago`;
+  const d = Math.floor(s / 86400);
+  return d === 1 ? "yesterday" : `${d} days ago`;
+}
+
+api("GET", "/api/me/activity").then(items => {
+  if (!items.length) return;
+  $("my-activity").innerHTML = `<span style="display:block;font-size:.85rem;font-weight:600;margin-bottom:.4rem">Your recent downloads</span>
+    <div class="strip" style="grid-auto-columns:minmax(80px,90px)">${items.slice(0, 12).map(i =>
+      `<div title="${esc(i.title)}"><img class="cover" src="${i.cover}" alt=""><div class="small muted" style="margin-top:.3rem">${ago(i.at)}</div></div>`).join("")}</div>`;
+}).catch(() => {});
+
 if (IS_ADMIN) {
-  const FIELDS = ["feed_title", "public_url", "smtp_server", "smtp_port", "smtp_username", "from_email"];
+  const FIELDS = ["feed_title", "public_url", "smtp_server", "smtp_port", "smtp_username", "from_email", "limit_places", "limit_books"];
   async function loadSettings() {
     const s = await api("GET", "/api/settings");
     FIELDS.forEach(k => ($(k).value = s[k] || ""));
@@ -131,6 +167,11 @@ if (IS_ADMIN) {
     $("pw-hint").textContent = s.smtp_password_set ? "Saved. Leave blank to keep it." : "";
     $("paths").textContent = `Audiobooks: ${s.library.audiobooks} · Ebooks: ${s.library.ebooks}`;
     $("version").textContent = `Earbook ${s.version}`;
+    const pn = $("proxy-note");
+    if (s.sees_real_addresses === false) {
+      pn.innerHTML = "<b>Earbook can't see where downloads come from.</b> Every download looks like it comes from your own network, so the place counts and the sharing limit can't work. In your reverse proxy, pass the visitor's address along (on Synology: the rule's Custom Header tab, add <code>X-Forwarded-For</code> with value <code>$proxy_add_x_forwarded_for</code>).";
+      pn.classList.remove("hidden");
+    } else pn.classList.add("hidden");
   }
   async function save(keys, btn, extra) {
     const body = Object.fromEntries(keys.map(k => [k, $(k).value]));
@@ -138,6 +179,7 @@ if (IS_ADMIN) {
     await busy(btn, async () => { await api("PUT", "/api/settings", body); await loadSettings(); await loadAccount(); toast("Saved"); });
   }
   $("save-general").onclick = e => save(["feed_title", "public_url"], e.target);
+  $("save-limits").onclick = e => save(["limit_places", "limit_books"], e.target);
   $("save-email").onclick = e => save(["smtp_server", "smtp_port", "smtp_username", "from_email"], e.target,
     { smtp_password: $("smtp_password").value }).then(() => ($("smtp_password").value = ""));
   $("test-email").onclick = e => busy(e.target, async () => { const r = await api("POST", "/api/settings/test-email"); toast(r.message); });
@@ -162,10 +204,15 @@ if (IS_ADMIN) {
     const users = await api("GET", "/api/users");
     $("user-rows").innerHTML = users.map(u => `
       <tr><td><b>${esc(u.username)}</b> ${u.is_admin ? '<span class="tag">Admin</span>' : ""}
-        ${u.username === ME_NAME ? '<span class="muted small">(you)</span>' : ""}</td>
+        ${u.username === ME_NAME ? '<span class="muted small">(you)</span>' : ""}
+        ${u.paused ? `<span class="tag" style="color:var(--danger);border-color:var(--danger)">Feed paused</span>` : ""}
+        <div class="small muted">${u.last_active ? "Active " + ago(u.last_active) : "Not used yet"} · ${u.places_7d || 0} ${u.places_7d === 1 ? "place" : "places"} · ${u.books_7d || 0} ${u.books_7d === 1 ? "book" : "books"}</div>
+        ${u.paused && u.paused_reason ? `<div class="small" style="color:var(--danger)">${esc(u.paused_reason)}</div>` : ""}</td>
       <td><div class="row" style="justify-content:flex-end">
+        <button class="btn ghost sm" data-act="history" data-id="${u.id}" data-name="${esc(u.username)}">History</button>
         <button class="btn ghost sm" data-act="pw" data-id="${u.id}" data-name="${esc(u.username)}">New password</button>
         <button class="btn ghost sm" data-act="feed" data-id="${u.id}" data-name="${esc(u.username)}">New feed link</button>
+        <button class="btn ghost sm" data-act="pause" data-id="${u.id}" data-name="${esc(u.username)}" data-paused="${u.paused}">${u.paused ? "Unpause feed" : "Pause feed"}</button>
         ${u.username === ME_NAME ? "" : `<button class="btn ghost sm" data-act="admin" data-id="${u.id}" data-admin="${u.is_admin}">${u.is_admin ? "Remove admin" : "Make admin"}</button>
         <button class="btn ghost sm danger" data-act="del" data-id="${u.id}" data-name="${esc(u.username)}">Remove</button>`}
       </div></td></tr>`).join("");
@@ -175,6 +222,7 @@ if (IS_ADMIN) {
     if (!b) return;
     const id = b.dataset.id, name = b.dataset.name;
     try {
+      if (b.dataset.act === "history") { showHistory(id, name); return; }
       if (b.dataset.act === "pw") {
         const pw = prompt(`New password for ${name} (at least 8 characters):`);
         if (!pw) return;
@@ -184,6 +232,10 @@ if (IS_ADMIN) {
         if (!confirm(`Make a new feed link for ${name}? Their old link stops working.`)) return;
         await api("PUT", `/api/users/${id}`, { reset_feed: true });
         toast(`New feed link made for ${name}`);
+      } else if (b.dataset.act === "pause") {
+        const pausing = b.dataset.paused !== "true";
+        await api("PUT", `/api/users/${id}`, { paused: pausing });
+        toast(pausing ? `${name}'s feed is paused` : `${name}'s feed is back on`);
       } else if (b.dataset.act === "admin") {
         await api("PUT", `/api/users/${id}`, { is_admin: b.dataset.admin !== "true" });
       } else if (b.dataset.act === "del") {
@@ -194,6 +246,23 @@ if (IS_ADMIN) {
       loadUsers();
     } catch (err) { toast(err.message, true); }
   });
+  async function showHistory(id, name) {
+    const items = await api("GET", `/api/users/${id}/activity`);
+    let d = document.getElementById("history-dialog");
+    if (!d) { d = document.createElement("dialog"); d.id = "history-dialog"; d.addEventListener("click", e => { if (e.target === d) d.close(); }); document.body.appendChild(d); }
+    const when = iso => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    d.innerHTML = `<div style="position:relative;padding:1.5rem">
+      <button class="btn ghost x" aria-label="Close" onclick="this.closest('dialog').close()">✕</button>
+      <h2>${esc(name)}'s downloads</h2>
+      <p class="muted small">${items.length.toLocaleString()} ${items.length === 1 ? "book" : "books"}, newest first. Includes Send to Kindle.</p>
+      <div style="max-height:60vh;overflow:auto">${items.length ? `<table class="users"><tbody>${items.map(i => `
+        <tr><td style="width:44px">${i.cover ? `<img class="cover" src="${i.cover}" alt="" style="width:36px">` : ""}</td>
+        <td><b>${esc(i.title)}</b><div class="small muted">${esc(i.author || "")}</div></td>
+        <td class="small muted" style="text-align:right;white-space:nowrap">${when(i.at)}${i.times > 1 ? `<br>${i.times} times since ${when(i.first)}` : ""}</td></tr>`).join("")}</tbody></table>`
+        : `<p class="muted">Nothing downloaded yet.</p>`}</div></div>`;
+    d.showModal();
+  }
+
   $("add-user").onclick = e => busy(e.target, async () => {
     await api("POST", "/api/users", { username: $("nu-name").value, password: $("nu-pw").value, is_admin: $("nu-admin").checked });
     toast(`${$("nu-name").value} added`);
