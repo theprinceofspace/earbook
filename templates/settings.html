@@ -40,6 +40,7 @@
     <section id="general" class="card">
       <h2>General</h2>
       <label class="field"><span>Library name</span><input type="text" id="feed_title"><small>Shown as the podcast's name in podcast apps.</small></label>
+      <label class="field"><span>Description</span><textarea id="feed_description" rows="3" maxlength="1000"></textarea><small>Shown under the name in podcast apps. Leave blank for the default.</small></label>
       <label class="field"><span>Public address</span><input type="url" id="public_url" placeholder="https://books.example.com">
         <small>The address used in feed links. Leave blank to use whatever address each person opens Earbook with.</small></label>
       <button class="btn primary" id="save-general">Save</button>
@@ -165,7 +166,7 @@ api("GET", "/api/me/activity").then(items => {
 }).catch(() => {});
 
 if (IS_ADMIN) {
-  const FIELDS = ["feed_title", "public_url", "smtp_server", "smtp_port", "smtp_username", "from_email", "limit_places", "limit_books", "google_books_key"];
+  const FIELDS = ["feed_title", "feed_description", "public_url", "smtp_server", "smtp_port", "smtp_username", "from_email", "limit_places", "limit_books", "google_books_key"];
   async function loadSettings() {
     const s = await api("GET", "/api/settings");
     FIELDS.forEach(k => ($(k).value = s[k] || ""));
@@ -185,7 +186,7 @@ if (IS_ADMIN) {
     Object.assign(body, extra || {});
     await busy(btn, async () => { await api("PUT", "/api/settings", body); await loadSettings(); await loadAccount(); toast("Saved"); });
   }
-  $("save-general").onclick = e => save(["feed_title", "public_url"], e.target);
+  $("save-general").onclick = e => save(["feed_title", "feed_description", "public_url"], e.target);
   $("save-gkey").onclick = e => save(["google_books_key"], e.target);
   $("save-limits").onclick = e => save(["limit_places", "limit_books"], e.target);
   $("save-email").onclick = e => save(["smtp_server", "smtp_port", "smtp_username", "from_email"], e.target,

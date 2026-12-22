@@ -14,6 +14,7 @@ from config import get_config
 from database import Base, get_db, close_db
 
 SESSION_DAYS = 60
+DEFAULT_FEED_DESCRIPTION = ("Your audiobooks from Earbook. Every book is an episode, newest first. This feed is private, so please don't share the link.")
 PBKDF2_ROUNDS = 240_000
 
 
@@ -74,6 +75,7 @@ def new_feed_key() -> str:
 SETTING_DEFAULTS = {
     "public_url": lambda c: c.public_url,
     "feed_title": lambda c: c.feed_title,
+    "feed_description": lambda c: c.feed_description or DEFAULT_FEED_DESCRIPTION,
     "smtp_server": lambda c: c.smtp_server,
     "smtp_port": lambda c: str(c.smtp_port),
     "smtp_username": lambda c: c.smtp_username,

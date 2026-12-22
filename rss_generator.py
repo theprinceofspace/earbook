@@ -89,7 +89,7 @@ class RSSGenerator:
         title.text = get_setting('feed_title')
         
         description = SubElement(channel, 'description')
-        description.text = self.config.feed_description
+        description.text = get_setting('feed_description')
         
         link = SubElement(channel, 'link')
         link.text = f"{self.base_url}/"
@@ -102,7 +102,7 @@ class RSSGenerator:
         itunes_title.text = get_setting('feed_title')
         
         itunes_description = SubElement(channel, 'itunes:description')
-        itunes_description.text = self.config.feed_description
+        itunes_description.text = get_setting('feed_description')
         
         itunes_author = SubElement(channel, 'itunes:author')
         itunes_author.text = 'Earbook'

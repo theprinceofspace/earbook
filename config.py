@@ -37,7 +37,7 @@ class Config:
 
     # Feed
     feed_title: str = "Earbook"
-    feed_description: str = "My audiobook library"
+    feed_description: str = ""
 
     # Server
     host: str = "0.0.0.0"
@@ -64,7 +64,7 @@ class Config:
             static_path=os.getenv("STATIC_PATH", "/app/static"),
             public_url=os.getenv("PUBLIC_URL", "").strip().rstrip("/"),
             feed_title=os.getenv("FEED_TITLE", "Earbook"),
-            feed_description=os.getenv("FEED_DESCRIPTION", "My audiobook library"),
+            feed_description=os.getenv("FEED_DESCRIPTION", ""),
             host=os.getenv("HOST", "0.0.0.0"),
             port=int(os.getenv("PORT", "5566")),
             log_level=os.getenv("LOG_LEVEL", "INFO"),

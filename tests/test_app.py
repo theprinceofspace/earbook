@@ -189,3 +189,14 @@ def test_usage_stats_history_and_limits(admin):
     assert anon.get(f"/feed/{new_key}.xml").status_code == 403
     admin.put(f"/api/users/{sid}", json={"paused": False})
     assert anon.get(f"/feed/{new_key}.xml").status_code == 200
+
+
+def test_feed_description_default_and_setting(admin):
+    import accounts
+    anon = admin.__class__(admin.app)
+    key = admin.get("/api/me").json()["feed_url"].rsplit("/", 1)[1]
+    assert accounts.DEFAULT_FEED_DESCRIPTION in anon.get("/feed/" + key).text
+    admin.put("/api/settings", json={"feed_description": "Books for the Peters house."})
+    assert "Books for the Peters house." in anon.get("/feed/" + key).text
+    admin.put("/api/settings", json={"feed_description": ""})
+    assert accounts.DEFAULT_FEED_DESCRIPTION in anon.get("/feed/" + key).text

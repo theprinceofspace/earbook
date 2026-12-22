@@ -503,7 +503,7 @@ async def reset_feed(request: Request, user=Depends(current_user)):
 
 # ---------------------------------------------------------------- admin: settings
 
-SETTING_KEYS = ("public_url", "feed_title", "smtp_server", "smtp_port", "smtp_username", "from_email", "covers_online",
+SETTING_KEYS = ("public_url", "feed_title", "feed_description", "smtp_server", "smtp_port", "smtp_username", "from_email", "covers_online",
                 "limit_places", "limit_books", "google_books_key")
 
 
@@ -527,6 +527,8 @@ async def put_settings(data: dict, user=Depends(admin_user)):
         v = str(data[k]).strip()
         if k == "public_url":
             v = _check_url(v)
+        if k == "feed_description" and len(v) > 1000:
+            raise HTTPException(400, "Keep the description under 1,000 characters.")
         if k == "smtp_port" and v and not v.isdigit():
             raise HTTPException(400, "The email port should be a number, usually 587.")
         if k in ("limit_places", "limit_books"):
