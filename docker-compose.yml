@@ -1,5 +1,6 @@
 services:
   earbook:
+    container_name: earbook
     # Uses the prebuilt image when it's available, otherwise builds from this folder
     image: ghcr.io/theprinceofspace/earbook:latest
     build: .

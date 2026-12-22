@@ -2,6 +2,7 @@
 
 ## 1.1.1
 
+- Container is now named just "earbook"
 - Default port is now 5555. Choose another with EARBOOK_PORT in .env, so updates never undo it
 - The old shared-password feed no longer puts anyone's personal feed key in its episode links
 - Better default description for the podcast feed, and a Description field in Settings, General to write your own
