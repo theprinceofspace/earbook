@@ -39,7 +39,7 @@ class _SkipHealthChecks(logging.Filter):
 
 logging.getLogger("uvicorn.access").addFilter(_SkipHealthChecks())
 templates = Jinja2Templates(directory="templates")
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 
 
 @asynccontextmanager

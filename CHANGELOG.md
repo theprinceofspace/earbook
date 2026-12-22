@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1
+
+- Better default description for the podcast feed, and a Description field in Settings, General to write your own
+
 ## 1.1.0
 
 - See who's using Earbook: Settings, People shows each person's last activity, and how many places and books they downloaded from in the past week
