@@ -29,6 +29,15 @@ from rss_generator import get_rss_generator
 logger = logging.getLogger(__name__)
 config = get_config()
 logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per lookup is too noisy
+
+
+class _SkipHealthChecks(logging.Filter):
+    """Docker checks /health every 30 seconds; keep those out of the log."""
+    def filter(self, record):
+        return "/health" not in record.getMessage()
+
+
+logging.getLogger("uvicorn.access").addFilter(_SkipHealthChecks())
 templates = Jinja2Templates(directory="templates")
 VERSION = "1.0.0"
 

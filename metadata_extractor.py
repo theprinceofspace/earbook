@@ -125,7 +125,7 @@ class MetadataExtractor:
             logger.warning(f"UTF-8 decode error in {file_path}: {e}")
             # Continue without metadata extraction for this file
         except Exception as e:
-            logger.error(f"Error reading metadata with Mutagen: {e}")
+            logger.warning(f"Couldn't read tags in {os.path.basename(str(file_path))} ({e}); using the file name instead")
         
         return metadata
     
