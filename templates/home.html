@@ -39,7 +39,7 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/books.js?v=7"></script>
+<script src="/static/books.js?v=8"></script>
 <script>
 (async () => {
   const [me, books, stats] = await Promise.all([loadMe(), api("GET", "/api/library"), api("GET", "/api/library/stats")]);

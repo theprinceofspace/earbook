@@ -77,7 +77,7 @@ async function openBook(b) {
     api("GET", `/api/audiobooks/${b.id}`).then(info => {
       const notes = [];
       if (info.name_mismatch) notes.push(`This file is named <b>${esc(info.file_name)}</b> but is really ${esc(info.real_type)}. Earbook sends it with the right type, so it still plays.`);
-      if (!info.streams_quickly) notes.push(`This file's index is at the end, so some players download the whole book before playing. Rebinding it with Binder 1.0.1 or later fixes this.`);
+      if (!info.streams_quickly) notes.push(`This file's index is at the end, so some players download the whole book before they start playing. If you use <a href="https://github.com/theprinceofspace/binder#fixing-books-bound-before-101" target="_blank" rel="noopener">Binder</a>, its fix command moves the index to the front.`);
       document.getElementById("file-notes").innerHTML = notes.map(n => `<div class="note" style="margin-bottom:.8rem">${n}</div>`).join("");
     }).catch(() => {});
   }
