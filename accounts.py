@@ -80,6 +80,7 @@ SETTING_DEFAULTS = {
     "smtp_password": lambda c: c.smtp_password,
     "from_email": lambda c: c.from_email,
     "covers_online": lambda c: "on",
+    "google_books_key": lambda c: "",
     "limit_places": lambda c: "10",
     "limit_books": lambda c: "20",
 }

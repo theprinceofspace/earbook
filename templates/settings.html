@@ -77,6 +77,12 @@
       <p class="muted">Earbook uses the art and description inside each file first, then an image in the book's folder. Books with no cover anywhere get a generated title cover.</p>
       <label class="switch" style="margin-bottom:.8rem"><input type="checkbox" id="covers_online"> Look up missing covers and descriptions online</label>
       <p class="small muted">This sends book titles and authors to <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a> and Google Books. Nothing else leaves your server.</p>
+      <label class="field" style="margin-top:.8rem"><span>Google Books API key <span class="muted">(optional)</span></span>
+        <input type="text" id="google_books_key" placeholder="Leave blank to use Google Books without a key" autocomplete="off">
+        <small>Without a key, Google Books allows a limited number of lookups a day and Earbook pauses it when the limit is reached,
+          using Open Library meanwhile. A free key from <a href="https://console.cloud.google.com/apis/library/books.googleapis.com" target="_blank" rel="noopener">Google Cloud</a> raises the limit.</small></label>
+      <button class="btn sm" id="save-gkey" style="margin-bottom:1rem">Save key</button>
+      <p id="google-note" class="small muted hidden">Google Books is resting after reaching its daily limit. Earbook uses Open Library meanwhile and tries Google again in a few hours.</p>
       <p id="cover-status" class="small"></p>
       <button class="btn" id="find-covers">Find missing covers and descriptions</button>
     </section>
@@ -159,7 +165,7 @@ api("GET", "/api/me/activity").then(items => {
 }).catch(() => {});
 
 if (IS_ADMIN) {
-  const FIELDS = ["feed_title", "public_url", "smtp_server", "smtp_port", "smtp_username", "from_email", "limit_places", "limit_books"];
+  const FIELDS = ["feed_title", "public_url", "smtp_server", "smtp_port", "smtp_username", "from_email", "limit_places", "limit_books", "google_books_key"];
   async function loadSettings() {
     const s = await api("GET", "/api/settings");
     FIELDS.forEach(k => ($(k).value = s[k] || ""));
@@ -167,6 +173,7 @@ if (IS_ADMIN) {
     $("pw-hint").textContent = s.smtp_password_set ? "Saved. Leave blank to keep it." : "";
     $("paths").textContent = `Audiobooks: ${s.library.audiobooks} · Ebooks: ${s.library.ebooks}`;
     $("version").textContent = `Earbook ${s.version}`;
+    $("google-note").classList.toggle("hidden", !s.google_resting);
     const pn = $("proxy-note");
     if (s.sees_real_addresses === false) {
       pn.innerHTML = "<b>Earbook can't see where downloads come from.</b> Every download looks like it comes from your own network, so the place counts and the sharing limit can't work. In your reverse proxy, pass the visitor's address along (on Synology: the rule's Custom Header tab, add <code>X-Forwarded-For</code> with value <code>$proxy_add_x_forwarded_for</code>).";
@@ -179,6 +186,7 @@ if (IS_ADMIN) {
     await busy(btn, async () => { await api("PUT", "/api/settings", body); await loadSettings(); await loadAccount(); toast("Saved"); });
   }
   $("save-general").onclick = e => save(["feed_title", "public_url"], e.target);
+  $("save-gkey").onclick = e => save(["google_books_key"], e.target);
   $("save-limits").onclick = e => save(["limit_places", "limit_books"], e.target);
   $("save-email").onclick = e => save(["smtp_server", "smtp_port", "smtp_username", "from_email"], e.target,
     { smtp_password: $("smtp_password").value }).then(() => ($("smtp_password").value = ""));

@@ -28,6 +28,7 @@ from rss_generator import get_rss_generator
 
 logger = logging.getLogger(__name__)
 config = get_config()
+logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per lookup is too noisy
 templates = Jinja2Templates(directory="templates")
 VERSION = "1.0.0"
 
@@ -494,7 +495,7 @@ async def reset_feed(request: Request, user=Depends(current_user)):
 # ---------------------------------------------------------------- admin: settings
 
 SETTING_KEYS = ("public_url", "feed_title", "smtp_server", "smtp_port", "smtp_username", "from_email", "covers_online",
-                "limit_places", "limit_books")
+                "limit_places", "limit_books", "google_books_key")
 
 
 @app.get("/api/settings")
@@ -504,6 +505,7 @@ async def get_settings(user=Depends(admin_user)):
     data["library"] = {"audiobooks": config.audiobook_path, "ebooks": config.ebook_path}
     data["version"] = VERSION
     data["sees_real_addresses"] = usage.sees_real_addresses()
+    data["google_resting"] = covers.google_paused()
     return data
 
 

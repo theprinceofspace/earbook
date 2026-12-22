@@ -258,16 +258,38 @@ def find_online(kind: str, book, client: httpx.Client) -> Optional[bool]:
 
 
 
+class GoogleUnavailable(Exception):
+    """Google Books is resting (daily limit reached). Try the book again later."""
+
+
+_google_paused_until = 0.0
+GOOGLE_PAUSE = 6 * 3600
+
+
+def google_paused() -> bool:
+    return time.time() < _google_paused_until
+
+
 def _google(client: httpx.Client, title: str, author: str) -> list:
-    global _last_request
+    global _last_request, _google_paused_until
+    if google_paused():
+        raise GoogleUnavailable()
     q = f'intitle:"{title}"' + (f' inauthor:"{author}"' if author else "")
     wait = 1.0 - (time.time() - _last_request)
     if wait > 0:
         time.sleep(wait)
     _last_request = time.time()
-    r = client.get("https://www.googleapis.com/books/v1/volumes",
-                   params={"q": q, "maxResults": 5, "printType": "books"})
-    if r.status_code in (429,) or r.status_code >= 500:
+    params = {"q": q, "maxResults": 5, "printType": "books"}
+    key = accounts.get_setting("google_books_key")
+    if key:
+        params["key"] = key
+    r = client.get("https://www.googleapis.com/books/v1/volumes", params=params)
+    if r.status_code in (403, 429):
+        _google_paused_until = time.time() + GOOGLE_PAUSE
+        logger.warning("Google Books has reached its daily limit. Using Open Library only for the next %d hours.",
+                       GOOGLE_PAUSE // 3600)
+        raise GoogleUnavailable()
+    if r.status_code >= 500:
         raise httpx.HTTPError(f"Google Books {r.status_code}")
     return [i.get("volumeInfo", {}) for i in r.json().get("items", [])] if r.status_code == 200 else []
 
@@ -280,6 +302,10 @@ def _title_matches(found: str, wanted: str) -> bool:
 
 def _query_terms(book):
     title = clean_title(book.title or os.path.splitext(os.path.basename(book.file_path))[0])
+    # "Main Title - The Subtitle": search by the main title, which catalogs match far more often
+    main = re.split(r"\s+-\s+|:\s+", title)[0].strip()
+    if len(main) >= 3:
+        title = main
     author = clean_author(book.author or "")
     if author.lower() in ("unknown", "unknown author"):
         author = ""
@@ -302,6 +328,8 @@ def find_cover_google(kind: str, book, client: httpx.Client) -> Optional[bool]:
             img = client.get(url)
             if img.status_code == 200 and save_image(kind, book.id, img.content, "googlebooks"):
                 return True
+    except GoogleUnavailable:
+        return None
     except (httpx.HTTPError, ValueError) as e:
         logger.debug("Google Books cover lookup failed for %s: %s", title, e)
         return None
@@ -315,15 +343,13 @@ def _strip_html(text: str) -> str:
 
 
 def find_description(book, client: httpx.Client) -> Optional[str]:
-    """A description from Google Books, then Open Library. "" if none, None if offline."""
+    """A description from Open Library, then Google Books. "" if neither has one,
+    None if it should be tried again later (offline, or Google is resting)."""
     global _last_request
     title, author = _query_terms(book)
     if not title:
         return ""
     try:
-        for info in _google(client, title, author):
-            if _title_matches(info.get("title", ""), title) and len(info.get("description") or "") > 80:
-                return _strip_html(info["description"])
         params = {"title": title, "limit": 3, "fields": "key,title"}
         if author:
             params["author"] = author
@@ -332,7 +358,7 @@ def find_description(book, client: httpx.Client) -> Optional[str]:
             time.sleep(wait)
         _last_request = time.time()
         r = client.get("https://openlibrary.org/search.json", params=params)
-        for doc in (r.json().get("docs", []) if r.status_code == 200 else []):
+        for doc in (r.json().get("docs", []) if r.status_code == 200 else [])[:2]:
             if not _title_matches(doc.get("title", ""), title) or not doc.get("key"):
                 continue
             w = client.get(f"https://openlibrary.org{doc['key']}.json")
@@ -343,9 +369,18 @@ def find_description(book, client: httpx.Client) -> Optional[str]:
             if d and len(d) > 80:
                 d = re.split(r"\n-{3,}|\n\*\*\*|\(\[source\]", d)[0]  # drop Open Library footers
                 return _strip_html(d)
-        return ""
     except (httpx.HTTPError, ValueError) as e:
-        logger.debug("Description lookup failed for %s: %s", title, e)
+        logger.debug("Open Library description lookup failed for %s: %s", title, e)
+        return None
+    try:
+        for info in _google(client, title, author):
+            if _title_matches(info.get("title", ""), title) and len(info.get("description") or "") > 80:
+                return _strip_html(info["description"])
+        return ""
+    except GoogleUnavailable:
+        return None
+    except (httpx.HTTPError, ValueError) as e:
+        logger.debug("Google Books description lookup failed for %s: %s", title, e)
         return None
 
 
@@ -452,6 +487,17 @@ class CoverWorker:
         if self.thread is None:
             self.thread = threading.Thread(target=self._run, daemon=True, name="covers")
             self.thread.start()
+            threading.Thread(target=self._retry_later, daemon=True, name="covers-retry").start()
+
+    def _retry_later(self):
+        """Every 6 hours, look again for books that couldn't be looked up (offline, or a catalog resting)."""
+        while True:
+            time.sleep(GOOGLE_PAUSE + 60)
+            try:
+                if accounts.covers_online():
+                    self.queue_missing()
+            except Exception as e:
+                logger.debug("Retry pass failed: %s", e)
 
     def enqueue(self, kind: str, book_id: int):
         with self.lock:
@@ -499,7 +545,8 @@ class CoverWorker:
                     found = find_online(kind, book, client)
                     if not found:
                         g = find_cover_google(kind, book, client)
-                        found = None if (found is None and g is None) else bool(g)
+                        # Only give up on this book once both catalogs have actually answered
+                        found = True if g else (None if (found is None or g is None) else False)
                     if found is not None:
                         _set_marker(kind, book_id, online_tried=True)
                 if online and not (book.description or "").strip() and not _marker(kind, book_id).get("desc_tried"):
