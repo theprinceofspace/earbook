@@ -129,3 +129,12 @@ def test_local_address_is_flagged(admin):
     assert not _local_only("http://8.8.8.8:5566/feed/x.xml")
     assert not _local_only("https://books.example.com/feed/x.xml")
     assert admin.get("/api/me").json()["feed_local_only"] is True  # test client uses "testserver"
+
+
+def test_feed_and_site_ask_not_to_be_indexed(admin):
+    key = admin.get("/api/me").json()["feed_url"].rsplit("/", 1)[1]
+    r = admin.__class__(admin.app).get("/feed/" + key)
+    for tag in ("<itunes:block>yes", "<googleplay:block>yes", "<podcast:block>yes"):
+        assert tag in r.text
+    assert "noindex" in r.headers["x-robots-tag"]
+    assert "Disallow: /" in admin.__class__(admin.app).get("/robots.txt").text

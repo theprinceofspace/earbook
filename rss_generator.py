@@ -62,6 +62,8 @@ class RSSGenerator:
         rss.set('version', '2.0')
         rss.set('xmlns:itunes', 'http://www.itunes.com/dtds/podcast-1.0.dtd')
         rss.set('xmlns:content', 'http://purl.org/rss/1.0/modules/content/')
+        rss.set('xmlns:podcast', 'https://podcastindex.org/namespace/1.0')
+        rss.set('xmlns:googleplay', 'http://www.google.com/schemas/play-podcasts/1.0')
         
         # Channel element
         channel = SubElement(rss, 'channel')
@@ -108,6 +110,10 @@ class RSSGenerator:
         # Prevent discovery in podcast directories
         itunes_block = SubElement(channel, 'itunes:block')
         itunes_block.text = 'yes'
+        # Ask every directory to leave this private feed out of search and listings
+        SubElement(channel, 'googleplay:block').text = 'yes'
+        SubElement(channel, 'podcast:block').text = 'yes'
+        SubElement(channel, 'podcast:locked').text = 'yes'
         
         itunes_explicit = SubElement(channel, 'itunes:explicit')
         itunes_explicit.text = 'false'

@@ -20,7 +20,7 @@ from config import get_config
 logger = logging.getLogger(__name__)
 
 COOKIE = "earbook_session"
-PUBLIC = ("/health", "/login", "/api/login", "/manifest.webmanifest", "/favicon.ico")
+PUBLIC = ("/health", "/login", "/api/login", "/manifest.webmanifest", "/favicon.ico", "/robots.txt")
 SETUP = ("/setup", "/api/setup")
 KEYED = ("/feed/", "/audio/", "/audiobooks/", "/cover/")
 

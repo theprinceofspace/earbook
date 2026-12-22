@@ -140,6 +140,18 @@ async def health():
         return JSONResponse({"status": "unhealthy"}, status_code=503)
 
 
+@app.get("/robots.txt")
+async def robots():
+    return Response("User-agent: *\nDisallow: /\n", media_type="text/plain")
+
+
+@app.middleware("http")
+async def no_indexing(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+    return response
+
+
 @app.get("/favicon.ico")
 async def favicon():
     return FileResponse(os.path.join(config.static_path, "icon-32.png"), media_type="image/png")
