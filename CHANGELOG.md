@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.0
+
+- See who's using Earbook: Settings, People shows each person's last activity, and how many places and books they downloaded from in the past week
+- Full download history for each person, for admins; everyone sees their own recent downloads
+- Sharing limits: a feed link used from more than 10 places in a day pauses itself, and each person can download up to 20 different books a day (both adjustable, 0 turns them off)
+- Admins can pause and unpause any feed; a new feed link turns a paused one back on
+- Feeds and pages ask podcast directories and search engines to leave them out
+- Warns when a feed link only works on your home network, and how to fix it
+- Copy buttons work on plain http pages
+- Google Books' daily limit no longer stalls lookups: Earbook pauses Google, keeps going with Open Library, and retries missing books later
+- Titles with subtitles are looked up by their main title, so more covers and descriptions are found
+- Optional Google Books API key in Settings
+- Quieter log
+
 ## 1.0.0
 
 First public release.
