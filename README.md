@@ -14,7 +14,7 @@ cp .env.example .env     # then set your two book folders
 docker compose up -d --build
 ```
 
-Open `http://<your-server>:5566`. The first visit asks you to create the admin account. That's it.
+Open `http://<your-server>:5555`. The first visit asks you to create the admin account. That's it.
 
 Earbook only reads your book folders. It never changes or deletes your files.
 

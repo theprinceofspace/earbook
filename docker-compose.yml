@@ -5,7 +5,7 @@ services:
     build: .
     ports:
       # The port on your server. Set EARBOOK_PORT in .env to use a different one.
-      - "${EARBOOK_PORT:-5566}:5566"
+      - "${EARBOOK_PORT:-5555}:5555"
     env_file: .env
     volumes:
       # Your library folders. Earbook only reads them.

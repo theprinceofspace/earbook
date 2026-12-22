@@ -41,7 +41,7 @@ class Config:
 
     # Server
     host: str = "0.0.0.0"
-    port: int = 5566
+    port: int = 5555
     log_level: str = "INFO"
 
     # Email for Send to Kindle (optional)
@@ -66,7 +66,7 @@ class Config:
             feed_title=os.getenv("FEED_TITLE", "Earbook"),
             feed_description=os.getenv("FEED_DESCRIPTION", ""),
             host=os.getenv("HOST", "0.0.0.0"),
-            port=int(os.getenv("PORT", "5566")),
+            port=int(os.getenv("PORT", "5555")),
             log_level=os.getenv("LOG_LEVEL", "INFO"),
             smtp_server=os.getenv("SMTP_SERVER", ""),
             smtp_port=int(os.getenv("SMTP_PORT", "587")),

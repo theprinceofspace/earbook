@@ -13,8 +13,8 @@ COPY static ./static
 RUN mkdir -p /app/data
 
 ENV PYTHONUNBUFFERED=1
-EXPOSE 5566
+EXPOSE 5555
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
-    CMD curl -fs http://localhost:5566/health || exit 1
+    CMD curl -fs http://localhost:5555/health || exit 1
 
 CMD ["python", "main.py"]
