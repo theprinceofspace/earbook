@@ -52,6 +52,8 @@ I wrote the first version of Earbook by hand about six years ago: a minimal prot
 
 For this public release I rebuilt it with heavy help from Claude, an AI assistant. I decided what it should do and how it should behave, and Claude wrote most of the new code. It comes with 32 automated tests that run on every change. I run it every day on my own Synology NAS, and that install is where new versions get tried first.
 
+The full breakdown is in [ai-declaration.md](ai-declaration.md).
+
 If something breaks or doesn't make sense, please [open an issue](https://github.com/theprinceofspace/earbook/issues). I read them all.
 
 ## License
