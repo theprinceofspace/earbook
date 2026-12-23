@@ -46,6 +46,14 @@ Keep your `data` folder and use the same folders. Your library and feed episodes
 If your old setup used `RSS_PASSWORD`, add `EARBOOK_PASSWORD=<that password>` to `.env` and existing podcast
 subscriptions keep working while you switch everyone to personal feed links.
 
+## How this was built
+
+I wrote the first version of Earbook by hand about six years ago: a minimal prototype that ran on my MacBook and served my audiobooks as a podcast feed. It worked for me, but it wasn't something anyone else could install.
+
+For this public release I rebuilt it with heavy help from Claude, an AI assistant. I decided what it should do and how it should behave, and Claude wrote most of the new code. It comes with 32 automated tests that run on every change. I run it every day on my own Synology NAS, and that install is where new versions get tried first.
+
+If something breaks or doesn't make sense, please [open an issue](https://github.com/theprinceofspace/earbook/issues). I read them all.
+
 ## License
 
 MIT
