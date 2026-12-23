@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+
+- Download history in Settings, People now shows whether each book was an audiobook or an ebook
+
 ## 1.1.1
 
 - Container is now named just "earbook"

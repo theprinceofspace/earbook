@@ -266,7 +266,7 @@ if (IS_ADMIN) {
       <p class="muted small">${items.length.toLocaleString()} ${items.length === 1 ? "book" : "books"}, newest first. Includes Send to Kindle.</p>
       <div style="max-height:60vh;overflow:auto">${items.length ? `<table class="users"><tbody>${items.map(i => `
         <tr><td style="width:44px">${i.cover ? `<img class="cover" src="${i.cover}" alt="" style="width:36px">` : ""}</td>
-        <td><b>${esc(i.title)}</b><div class="small muted">${esc(i.author || "")}</div></td>
+        <td><b>${esc(i.title)}</b><div class="small muted">${i.type === "ebook" ? "Ebook" : "Audiobook"}${i.author ? ` · ${esc(i.author)}` : ""}</div></td>
         <td class="small muted" style="text-align:right;white-space:nowrap">${when(i.at)}${i.times > 1 ? `<br>${i.times} times since ${when(i.first)}` : ""}</td></tr>`).join("")}</tbody></table>`
         : `<p class="muted">Nothing downloaded yet.</p>`}</div></div>`;
     d.showModal();
