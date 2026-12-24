@@ -25,7 +25,8 @@
         <small>Paste it into any podcast app. If it ever gets out, make a new one and the old link stops working.
           <a href="#" id="reset-feed">Make a new link</a></small></label>
       <div id="my-activity" style="margin-bottom:1rem"></div>
-      <label class="field"><span>Kindle address</span><input type="email" id="kindle" placeholder="name@kindle.com"></label>
+      <label class="field"><span>Kindle address</span><input type="email" id="kindle" placeholder="name@kindle.com">
+        <small id="kindle-hint"></small></label>
       <div class="row"><button class="btn" id="save-kindle">Save</button></div>
       <hr style="border:0;border-top:1px solid var(--line);margin:1.25rem 0">
       <h3>Change password</h3>
@@ -124,6 +125,9 @@ async function loadAccount() {
   const me = await api("GET", "/api/me");
   $("feed").value = me.feed_url;
   $("kindle").value = me.kindle_email;
+  $("kindle-hint").innerHTML = me.send_to_kindle
+    ? `For Send to Kindle to work, add <b>${esc(me.kindle_sender)}</b> to your approved senders at <a href="https://www.amazon.com/myk" target="_blank" rel="noopener">amazon.com/myk</a> (Preferences, Personal Document Settings).`
+    : "Send to Kindle hasn't been set up on this Earbook yet.";
   if (me.feed_paused) {
     const n2 = $("local-note");
     n2.innerHTML = "<b>Your feed link is paused.</b> It was used from more places than this Earbook allows. Make a new link below, then re-add it in your podcast app.";

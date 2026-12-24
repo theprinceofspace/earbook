@@ -2,6 +2,7 @@
 
 ## 1.1.2
 
+- Settings now always shows the address to add to your Kindle's approved senders
 - Download history in Settings, People now shows whether each book was an audiobook or an ebook
 
 ## 1.1.1
