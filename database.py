@@ -4,7 +4,7 @@ import os
 import logging
 from datetime import datetime
 from typing import Optional, List
-from sqlalchemy import event, create_engine, Column, Integer, String, DateTime, Text, Boolean
+from sqlalchemy import event, create_engine, Column, Integer, String, DateTime, Text
 from sqlalchemy.orm import sessionmaker, Session, declarative_base
 
 from config import get_config
@@ -354,7 +354,6 @@ def get_database() -> DatabaseManager:
 
 def migrate_existing_audiobooks():
     """Populate file_created_at for existing audiobooks that don't have it."""
-    import os
     from pathlib import Path
     
     logger.info("Starting migration to populate file_created_at for existing audiobooks")

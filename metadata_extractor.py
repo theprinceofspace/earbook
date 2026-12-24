@@ -4,7 +4,6 @@ import os
 import logging
 from pathlib import Path
 from typing import Optional, Dict, Any
-import hashlib
 
 try:
     from mutagen import File as MutagenFile
@@ -188,8 +187,6 @@ class MetadataExtractor:
         Returns:
             Dict with keys: title, author, series, series_number, year
         """
-        import re
-        
         result = {
             'title': filename.strip(),
             'author': '',
@@ -427,7 +424,6 @@ class MetadataExtractor:
         try:
             import zipfile
             import xml.etree.ElementTree as ET
-            import os
             
             with zipfile.ZipFile(file_path, 'r') as epub:
                 # Find OPF file

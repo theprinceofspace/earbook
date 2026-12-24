@@ -148,7 +148,6 @@ class RSSGenerator:
         item = SubElement(channel, 'item')
         
         # Sanitize title and author
-        clean_title = self._sanitize_for_xml(audiobook.title) if audiobook.title else None
         clean_author = self._sanitize_for_xml(audiobook.author) if audiobook.author else None
         
         # Title - use filename as episode title
