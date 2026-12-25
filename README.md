@@ -18,6 +18,13 @@ Open `http://<your-server>:5555`. The first visit asks you to create the admin a
 
 Earbook only reads your book folders. It never changes or deletes your files.
 
+## Adding people
+
+In Settings, People, make an **invite link** and text or email it. The person picks their own username and
+password, and their feed is ready right away. You choose how long the link works (1 to 30 days) and how many
+people can use it (1 to 10), and you can cancel an open invite at any time. You can also add someone yourself
+and give them a password.
+
 ## Podcast feed
 
 Everyone you add gets their own sign-in and their own private feed link (Settings, or the Home page).
