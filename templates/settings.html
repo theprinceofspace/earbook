@@ -53,8 +53,19 @@
         A household usually downloads from 1 to 3 places; many more can mean a feed link has been shared.</p>
       <div class="note hidden" id="proxy-note" style="margin-bottom:.8rem"></div>
       <table class="users"><tbody id="user-rows"></tbody></table>
+      <div class="invite-box" style="margin-top:1.2rem">
+        <h3 style="margin:0 0 .3rem">Invite someone</h3>
+        <p class="muted small" style="margin:0 0 .8rem">Make a link to text or email. They choose their own username and password, and their feed is ready right away.</p>
+        <div class="row" style="gap:.6rem;flex-wrap:wrap;align-items:flex-end">
+          <label class="field" style="margin:0"><span>Link works for</span><select id="inv-days"></select></label>
+          <label class="field" style="margin:0"><span>Can be used by</span><select id="inv-uses"></select></label>
+          <button class="btn primary" id="make-invite">Make invite link</button>
+        </div>
+        <div class="note hidden" id="invite-result" style="margin-top:.8rem"></div>
+        <div id="invite-rows" style="margin-top:.8rem"></div>
+      </div>
       <details style="margin-top:1rem">
-        <summary class="btn" style="list-style:none;display:inline-flex">Add a person</summary>
+        <summary class="btn ghost" style="list-style:none;display:inline-flex">Or add someone yourself</summary>
         <div class="grid-2" style="gap:0 1rem;margin-top:1rem">
           <label class="field"><span>Username</span><input type="text" id="nu-name" autocapitalize="none"></label>
           <label class="field"><span>Password</span><input type="text" id="nu-pw"><small>Give this to them. They can change it in Settings.</small></label>
@@ -276,6 +287,40 @@ if (IS_ADMIN) {
     d.showModal();
   }
 
+  async function loadInvites() {
+    const data = await api("GET", "/api/invites");
+    if (!$("inv-days").options.length) {
+      $("inv-days").innerHTML = data.day_choices.map(d => `<option value="${d}" ${d === 7 ? "selected" : ""}>${d === 1 ? "1 day" : d + " days"}</option>`).join("");
+      $("inv-uses").innerHTML = data.use_choices.map(n => `<option value="${n}">${n === 1 ? "1 person" : n + " people"}</option>`).join("");
+    }
+    const until = iso => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    $("invite-rows").innerHTML = data.pending.length ? `<div class="small muted" style="margin-bottom:.3rem">Open invites</div>` +
+      data.pending.map(i => `<div class="row small" style="justify-content:space-between;padding:.35rem 0;border-top:1px solid var(--line)">
+        <span>Made ${ago(i.created)} · works until ${until(i.expires)} · ${i.uses} of ${i.max_uses} used</span>
+        <button class="btn ghost sm danger" data-cancel="${i.id}">Cancel</button></div>`).join("") : "";
+  }
+  $("invite-rows").addEventListener("click", async e => {
+    const b = e.target.closest("button[data-cancel]");
+    if (!b) return;
+    try {
+      await api("DELETE", `/api/invites/${b.dataset.cancel}`);
+      toast("Invite cancelled. That link no longer works.");
+      $("invite-result").classList.add("hidden");
+      loadInvites();
+    } catch (err) { toast(err.message, true); }
+  });
+  $("make-invite").onclick = e => busy(e.target, async () => {
+    const inv = await api("POST", "/api/invites", { days: +$("inv-days").value, uses: +$("inv-uses").value });
+    const box = $("invite-result");
+    box.innerHTML = `<b>Here's the invite link.</b> Copy it now: it isn't shown again.
+      <div class="row" style="gap:.5rem;margin-top:.5rem"><input type="text" readonly value="${esc(inv.url)}" style="flex:1" onclick="this.select()">
+      <button class="btn sm" id="copy-invite">Copy</button></div>
+      ${inv.local_only ? `<div class="small" style="margin-top:.5rem;color:var(--danger)">This link only works on your home network. Set a public address in General so it works anywhere.</div>` : ""}`;
+    box.classList.remove("hidden");
+    $("copy-invite").onclick = () => copyText(inv.url, "Invite link");
+    loadInvites();
+  });
+
   $("add-user").onclick = e => busy(e.target, async () => {
     await api("POST", "/api/users", { username: $("nu-name").value, password: $("nu-pw").value, is_admin: $("nu-admin").checked });
     toast(`${$("nu-name").value} added`);
@@ -285,6 +330,7 @@ if (IS_ADMIN) {
 
   loadSettings().catch(e => toast(e.message, true));
   loadUsers().catch(e => toast(e.message, true));
+  loadInvites().catch(e => toast(e.message, true));
   coverStatus().catch(() => {});
 }
 </script>

@@ -72,7 +72,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         request.state.user = None
 
-        if path.startswith("/static/") or path in PUBLIC:
+        if path.startswith("/static/") or path in PUBLIC or path.startswith(("/invite/", "/api/invite/")):
             return await call_next(request)
 
         if accounts.user_count() == 0:

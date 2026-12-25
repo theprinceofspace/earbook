@@ -14,6 +14,8 @@ from config import get_config
 from database import Base, get_db, close_db
 
 SESSION_DAYS = 60
+INVITE_DAYS = (1, 3, 7, 30)      # choices offered when making an invite
+INVITE_USES = (1, 2, 5, 10)
 DEFAULT_FEED_DESCRIPTION = ("Your audiobooks from Earbook. Every book is an episode, newest first. This feed is private, so please don't share the link.")
 PBKDF2_ROUNDS = 240_000
 
@@ -40,6 +42,22 @@ class LoginSession(Base):
     token_hash = Column(String, primary_key=True)
     user_id = Column(Integer, nullable=False, index=True)
     expires_at = Column(DateTime, nullable=False)
+
+
+class Invite(Base):
+    """A one-time link that lets someone make their own account."""
+    __tablename__ = "invites"
+    id = Column(Integer, primary_key=True)
+    token_hash = Column(String, unique=True, nullable=False, index=True)
+    created_by = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=_now)
+    expires_at = Column(DateTime, nullable=False)
+    max_uses = Column(Integer, default=1, nullable=False)
+    uses = Column(Integer, default=0, nullable=False)
+    last_used_at = Column(DateTime, nullable=True)
+
+    def usable(self) -> bool:
+        return self.uses < self.max_uses and self.expires_at > _now()
 
 
 class Setting(Base):
@@ -279,6 +297,76 @@ def end_session(token: Optional[str]) -> None:
     try:
         db.query(LoginSession).filter(LoginSession.token_hash == _token_hash(token)).delete()
         db.commit()
+    finally:
+        close_db(db)
+
+
+# ---------------------------------------------------------------- invites
+
+def create_invite(created_by: int, days: int = 7, max_uses: int = 1) -> tuple:
+    """Make a new invite. Returns (token, expires_at). Only a hash of the token is stored."""
+    if days not in INVITE_DAYS or max_uses not in INVITE_USES:
+        raise ValueError("Unsupported invite length or number of uses")
+    token = secrets.token_urlsafe(24)
+    expires = _now() + timedelta(days=days)
+    db = get_db()
+    try:
+        db.add(Invite(token_hash=_token_hash(token), created_by=created_by,
+                      expires_at=expires, max_uses=max_uses))
+        db.commit()
+    finally:
+        close_db(db)
+    return token, expires
+
+
+def pending_invites() -> List[Invite]:
+    db = get_db()
+    try:
+        return (db.query(Invite).filter(Invite.uses < Invite.max_uses, Invite.expires_at > _now())
+                .order_by(Invite.created_at).all())
+    finally:
+        close_db(db)
+
+
+def cancel_invite(invite_id: int) -> None:
+    db = get_db()
+    try:
+        db.query(Invite).filter(Invite.id == invite_id).delete()
+        db.commit()
+    finally:
+        close_db(db)
+
+
+def valid_invite(token: Optional[str]) -> Optional[Invite]:
+    if not token:
+        return None
+    db = get_db()
+    try:
+        inv = db.query(Invite).filter(Invite.token_hash == _token_hash(token)).first()
+        return inv if inv and inv.usable() else None
+    finally:
+        close_db(db)
+
+
+def redeem_invite(token: str, username: str, password: str) -> Optional[User]:
+    """Create the account and use up the invite in one step. None if the invite isn't valid."""
+    username = username.strip().lower()
+    db = get_db()
+    try:
+        inv = db.query(Invite).filter(Invite.token_hash == _token_hash(token)).first()
+        if not inv or not inv.usable():
+            return None
+        user = User(username=username, password_hash=hash_password(password),
+                    is_admin=False, feed_key=new_feed_key())
+        db.add(user)
+        db.flush()
+        inv.uses += 1
+        inv.last_used_at = _now()
+        # Tidy up invites that ran out a while ago.
+        db.query(Invite).filter(Invite.expires_at < _now() - timedelta(days=30)).delete()
+        db.commit()
+        db.refresh(user)
+        return user
     finally:
         close_db(db)
 

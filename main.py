@@ -631,6 +631,64 @@ async def remove_user(user_id: int, user=Depends(admin_user)):
     return {"status": "ok"}
 
 
+# ---------------------------------------------------------------- invites
+
+def _invite_url(request: Request, token: str) -> str:
+    return f"{base_url(request)}/invite/{token}"
+
+
+class InviteIn(BaseModel):
+    days: int = 7
+    uses: int = 1
+
+
+@app.get("/api/invites")
+async def invites(user=Depends(admin_user)):
+    return {"pending": [{"id": i.id, "created": i.created_at.isoformat() + "Z", "expires": i.expires_at.isoformat() + "Z",
+                         "uses": i.uses, "max_uses": i.max_uses} for i in accounts.pending_invites()],
+            "day_choices": list(accounts.INVITE_DAYS), "use_choices": list(accounts.INVITE_USES)}
+
+
+@app.post("/api/invites")
+async def new_invite(request: Request, data: InviteIn = InviteIn(), user=Depends(admin_user)):
+    try:
+        token, expires = accounts.create_invite(user.id, data.days, data.uses)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"url": _invite_url(request, token), "expires": expires.isoformat() + "Z",
+            "local_only": _local_only(base_url(request))}
+
+
+@app.delete("/api/invites/{invite_id}")
+async def cancel_invite(invite_id: int, user=Depends(admin_user)):
+    accounts.cancel_invite(invite_id)
+    return {"status": "ok"}
+
+
+@app.get("/invite/{token}", response_class=HTMLResponse)
+async def invite_page(token: str, request: Request):
+    return page(request, "invite.html", valid=accounts.valid_invite(token) is not None)
+
+
+@app.post("/api/invite/{token}")
+async def accept_invite(token: str, data: LoginIn, request: Request):
+    ip = client_ip(request)
+    if accounts.limiter.blocked(ip):
+        raise HTTPException(429, "Too many tries. Wait 15 minutes and try again.")
+    if not accounts.valid_invite(token):
+        accounts.limiter.fail(ip)
+        raise HTTPException(410, "This invite has expired or was already used. Ask for a new one.")
+    _check_new_login(data.username, data.password)
+    if accounts.find_user(data.username):
+        raise HTTPException(400, "That username is taken. Try another.")
+    user = accounts.redeem_invite(token, data.username, data.password)
+    if not user:
+        raise HTTPException(410, "This invite has expired or was already used. Ask for a new one.")
+    resp = JSONResponse({"status": "ok"})
+    _set_cookie(resp, request, accounts.create_session(user.id))
+    return resp
+
+
 # ---------------------------------------------------------------- admin: covers
 
 @app.get("/api/covers/status")

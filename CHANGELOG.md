@@ -2,6 +2,7 @@
 
 ## 1.1.2
 
+- Invite links: in Settings, People, make a link that lets someone create their own account. Choose how long it works (1 to 30 days) and how many people can use it (1 to 10), and cancel open invites any time
 - Settings now always shows the address to add to your Kindle's approved senders
 - Download history in Settings, People now shows whether each book was an audiobook or an ebook
 

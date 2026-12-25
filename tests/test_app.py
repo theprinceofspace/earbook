@@ -211,3 +211,57 @@ def test_old_feed_does_not_hand_out_a_personal_key(client):
     book = xml.split('<enclosure url="')[1].split('"')[0]
     path = book.split("testserver", 1)[1]
     assert anon.get(path, headers={"Authorization": auth, "Range": "bytes=0-9"}).status_code == 206
+
+
+def test_invite_link_makes_an_account(admin):
+    r = admin.post("/api/invites", json={"days": 7, "uses": 1})
+    assert r.status_code == 200, r.text
+    url = r.json()["url"]
+    token = url.rsplit("/invite/", 1)[1]
+    assert admin.get("/api/invites").json()["pending"][0]["max_uses"] == 1
+
+    guest = admin.__class__(admin.app)
+    assert "You're invited" in guest.get(f"/invite/{token}").text
+    assert guest.post(f"/api/invite/{token}", json={"username": "x", "password": "short"}).status_code == 400
+    assert guest.post(f"/api/invite/{token}", json={"username": "reader", "password": "guest-pass-1"}).status_code in (200, 400)
+    r = guest.post(f"/api/invite/{token}", json={"username": "Guest", "password": "guest-pass-1"})
+    assert r.status_code == 200, r.text
+    me = guest.get("/api/me").json()
+    assert me["username"] == "guest" and not me.get("is_admin")
+
+    # used up: the link stops working and drops off the open list
+    again = admin.__class__(admin.app)
+    assert again.post(f"/api/invite/{token}", json={"username": "guest2", "password": "guest-pass-1"}).status_code == 410
+    assert "isn't valid anymore" in again.get(f"/invite/{token}").text
+    assert admin.get("/api/invites").json()["pending"] == []
+
+
+def test_invite_uses_expiry_cancel_and_permissions(admin):
+    import accounts
+    from database import get_db, close_db
+    from datetime import timedelta
+    # several uses
+    token = admin.post("/api/invites", json={"days": 3, "uses": 2}).json()["url"].rsplit("/", 1)[1]
+    for name in ("family1", "family2"):
+        g = admin.__class__(admin.app)
+        assert g.post(f"/api/invite/{token}", json={"username": name, "password": "family-pass-1"}).status_code == 200
+    g = admin.__class__(admin.app)
+    assert g.post(f"/api/invite/{token}", json={"username": "family3", "password": "family-pass-1"}).status_code == 410
+    # unsupported choices are refused
+    assert admin.post("/api/invites", json={"days": 365, "uses": 1}).status_code == 400
+    # expired
+    token = admin.post("/api/invites", json={"days": 1, "uses": 1}).json()["url"].rsplit("/", 1)[1]
+    db = get_db()
+    inv = db.query(accounts.Invite).filter(accounts.Invite.token_hash == accounts._token_hash(token)).first()
+    inv.expires_at = accounts._now() - timedelta(minutes=1); db.commit(); close_db(db)
+    assert admin.__class__(admin.app).post(f"/api/invite/{token}", json={"username": "late", "password": "late-pass-1"}).status_code == 410
+    # cancelled
+    token = admin.post("/api/invites", json={}).json()["url"].rsplit("/", 1)[1]
+    inv_id = admin.get("/api/invites").json()["pending"][-1]["id"]
+    assert admin.delete(f"/api/invites/{inv_id}").status_code == 200
+    assert admin.__class__(admin.app).post(f"/api/invite/{token}", json={"username": "nope", "password": "nope-pass-1"}).status_code == 410
+    # only admins can make invites
+    member = admin.__class__(admin.app)
+    member.post("/api/login", json={"username": "family1", "password": "family-pass-1"})
+    assert member.post("/api/invites", json={}).status_code == 403
+    accounts.limiter.failures.clear()
